@@ -1,24 +1,40 @@
 import { readFile } from "node:fs/promises";
+import { connect } from "node:net";
+import { setTimeout } from "node:timers/promises";
 import { openZip } from "@xlsx-copilot/zip";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/config.ts";
+import type { HttpServer } from "../src/http.ts";
 import { contentDisposition, createServer } from "../src/server.ts";
+import { TaskTimeoutError, ThreadPool } from "../src/thread-pool.ts";
 
 // Iniciar uma thread carrega o motor inteiro, o que demora em um computador ocupado.
 vi.setConfig({ testTimeout: 30_000 });
 
 const KEY = "chave-de-teste-123456";
 const auth = { authorization: `Bearer ${KEY}` };
-const app = createServer(loadConfig({ API_KEY: KEY, MAX_BODY_MB: "1", MAX_CELLS: "1000", WORKERS: "1" }));
+const lines: string[] = [];
+const app = createServer(loadConfig({ API_KEY: KEY, MAX_BODY_MB: "1", MAX_CELLS: "1000", WORKERS: "1" }), { log: (line) => lines.push(line) });
 let example: object;
+let base: string;
+
+/** Abre em uma porta livre. Os pedidos passam pela rede de verdade. */
+const open = async (server: HttpServer) => `http://127.0.0.1:${await server.listen({ host: "127.0.0.1", port: 0 })}`;
+const send = async (url: string, init?: RequestInit) => {
+  const response = await fetch(url, init);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  return { status: response.status, headers: response.headers, bytes, json: () => JSON.parse(new TextDecoder().decode(bytes)) };
+};
+const sendJson = (url: string, body: string | object, headers: Record<string, string> = {}) =>
+  send(url, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body), headers: { "content-type": "application/json", ...headers } });
 
 beforeAll(async () => {
+  base = await open(app);
   example = JSON.parse(await readFile(new URL("../../../exemplos/vendas.json", import.meta.url), "utf8"));
 });
 afterAll(() => app.close());
 
-const post = (url: string, payload: string | object, headers: Record<string, string> = auth) =>
-  app.inject({ method: "POST", url, payload, headers: { "content-type": "application/json", ...headers } });
+const post = (path: string, body: string | object, headers: Record<string, string> = auth) => sendJson(base + path, body, headers);
 
 const textTable = (rows: object[], columns = [{ key: "a", header: "A", type: "text" }]) => ({
   version: 1,
@@ -28,16 +44,16 @@ const textTable = (rows: object[], columns = [{ key: "a", header: "A", type: "te
 describe("gerar", () => {
   it("devolve o arquivo pronto", async () => {
     const response = await post("/v1/workbooks?filename=Relat%C3%B3rio", example);
-    expect(response.statusCode).toBe(200);
-    expect(response.headers["content-type"]).toContain("spreadsheetml");
-    expect(response.headers["content-disposition"]).toContain("filename*=UTF-8''Relat%C3%B3rio.xlsx");
-    const sheet = openZip(response.rawPayload).find(({ path }) => path === "xl/worksheets/sheet1.xml")!;
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("spreadsheetml");
+    expect(response.headers.get("content-disposition")).toContain("filename*=UTF-8''Relat%C3%B3rio.xlsx");
+    const sheet = openZip(response.bytes).find(({ path }) => path === "xl/worksheets/sheet1.xml")!;
     expect(await sheet.text()).toContain("<f>SUM(G4:G6)</f><v>645.09</v>");
   });
 
   it("explica os problemas do documento", async () => {
     const response = await post("/v1/workbooks", textTable([{ a: 1 }]));
-    expect(response.statusCode).toBe(422);
+    expect(response.status).toBe(422);
     expect(response.json()).toMatchObject({
       error: { code: "INVALID_DOCUMENT" },
       problems: [{ code: "VALUE_TYPE_MISMATCH", path: "sheets[0].blocks[0].rows[0].a" }],
@@ -46,7 +62,7 @@ describe("gerar", () => {
 
   it("recusa um pedido pequeno que geraria células demais", async () => {
     const response = await post("/v1/workbooks", textTable(Array.from({ length: 2000 }, () => ({}))));
-    expect(response.statusCode).toBe(422);
+    expect(response.status).toBe(422);
     expect(response.json().problems[0].code).toBe("DOCUMENT_TOO_LARGE");
   });
 });
@@ -54,9 +70,9 @@ describe("gerar", () => {
 describe("validar", () => {
   it("responde 200 nos dois casos", async () => {
     const valid = await post("/v1/workbooks/validate", example);
-    expect([valid.statusCode, valid.json()]).toEqual([200, { valid: true, problems: [], truncated: false }]);
+    expect([valid.status, valid.json()]).toEqual([200, { valid: true, problems: [], truncated: false }]);
     const invalid = await post("/v1/workbooks/validate", {});
-    expect([invalid.statusCode, invalid.json().valid]).toEqual([200, false]);
+    expect([invalid.status, invalid.json().valid]).toEqual([200, false]);
   });
 });
 
@@ -67,57 +83,159 @@ describe("pedidos recusados", () => {
     ["com outro esquema", { authorization: KEY }],
   ])("%s", async (_name, headers) => {
     const response = await post("/v1/workbooks", example, headers as Record<string, string>);
-    expect([response.statusCode, response.json().error.code]).toEqual([401, "UNAUTHORIZED"]);
+    expect([response.status, response.json().error.code]).toEqual([401, "UNAUTHORIZED"]);
   });
 
   it.each([
     ["JSON quebrado", "{", 400, "INVALID_REQUEST"],
     ["corpo vazio", "", 400, "INVALID_REQUEST"],
-    ["tentativa de alterar protótipos", '{"__proto__":{"x":1}}', 400, "INVALID_REQUEST"],
+    ["tentativa de alterar protótipos", '{"__proto__":{"x":1}}', 422, "INVALID_DOCUMENT"],
     ["corpo grande demais", `"${"x".repeat(1024 * 1024)}"`, 413, "TOO_LARGE"],
   ])("%s", async (_name, body, status, code) => {
     const response = await post("/v1/workbooks", body);
-    expect([response.statusCode, response.json().error.code]).toEqual([status, code]);
+    expect([response.status, response.json().error.code]).toEqual([status, code]);
   });
 
   it("outro tipo de conteúdo", async () => {
-    expect((await post("/v1/workbooks", "a,b", { ...auth, "content-type": "text/csv" })).statusCode).toBe(415);
+    expect((await post("/v1/workbooks", "a,b", { ...auth, "content-type": "text/csv" })).status).toBe(415);
   });
 
-  it("endereço inexistente", async () => {
-    expect((await app.inject("/nada")).json()).toMatchObject({ error: { code: "NOT_FOUND" } });
+  it.each([["/nada"], ["/v1"], ["/v1/schema/"], ["//health"], ["/%"]])("endereço inexistente: %s", async (path) => {
+    const response = await send(base + path, { headers: auth });
+    expect([response.status, response.json().error.code]).toEqual([404, "NOT_FOUND"]);
+  });
+
+  it("um corpo grande sem tamanho anunciado", async () => {
+    const chunk = new Uint8Array(64 * 1024).fill(32);
+    let sent = 0;
+    const body = new ReadableStream({ pull: (controller) => (sent++ < 40 ? controller.enqueue(chunk) : controller.close()) });
+    const response = await send(`${base}/v1/workbooks`, { method: "POST", body, duplex: "half", headers: { ...auth, "content-type": "application/json" } } as RequestInit);
+    expect([response.status, response.json().error.code]).toEqual([413, "TOO_LARGE"]);
+  });
+
+  it("quem desiste no meio do envio não atrapalha os outros", async () => {
+    const { hostname, port } = new URL(base);
+    const socket = connect(Number(port), hostname);
+    socket.write(`POST /v1/workbooks HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer ${KEY}\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{"ver`);
+    await setTimeout(100);
+    socket.destroy();
+    await vi.waitFor(() => expect(lines).toContainEqual(expect.stringMatching(/^POST \/v1\/workbooks interrompido/)));
+    expect(lines.filter((line) => line.startsWith("Defeito"))).toEqual([]);
+    expect((await send(`${base}/health`)).status).toBe(200);
   });
 });
 
 it("publica o formato e a situação do servidor", async () => {
-  expect((await app.inject("/health")).json()).toEqual({ status: "ok" });
-  expect((await app.inject({ url: "/v1/schema", headers: auth })).json()).toMatchObject({ type: "object", required: ["version", "sheets"] });
+  expect((await send(`${base}/health?x=1`)).json()).toEqual({ status: "ok" });
+  expect((await send(`${base}/v1/schema`, { headers: auth })).json()).toMatchObject({ type: "object", required: ["version", "sheets"] });
+  // Só o primeiro "?" separa os parâmetros.
+  const named = await post("/v1/workbooks?filename=a?b", example);
+  expect(named.headers.get("content-disposition")).toBe(contentDisposition("a?b"));
+  const head = await send(`${base}/health`, { method: "HEAD" });
+  expect([head.status, head.headers.get("content-length"), head.bytes.length]).toEqual([200, "15", 0]);
+});
+
+it("anota cada pedido sem os parâmetros nem a chave", async () => {
+  await send(`${base}/v1/schema?filename=segredo`, { headers: auth });
+  await vi.waitFor(() => expect(lines.at(-1)).toMatch(/^GET \/v1\/schema 200 \d+ ms$/));
+  expect(lines.join()).not.toMatch(/segredo|chave-de-teste/);
 });
 
 it("interrompe o que demora e continua atendendo", async () => {
   // Um milissegundo nunca basta para iniciar uma thread.
   const slow = createServer({ ...loadConfig({}), timeoutMs: 1 });
-  const response = await slow.inject({ method: "POST", url: "/v1/workbooks", payload: example });
-  expect([response.statusCode, response.json().error.code]).toEqual([503, "TIMEOUT"]);
-  expect((await slow.inject("/health")).statusCode).toBe(200);
+  const url = await open(slow);
+  const response = await sendJson(`${url}/v1/workbooks`, example);
+  expect([response.status, response.json().error.code]).toEqual([503, "TIMEOUT"]);
+  expect((await send(`${url}/health`)).status).toBe(200);
   await slow.close();
 });
 
 it("recusa na hora quando a fila enche, e volta a aceitar", async () => {
   const busy = createServer({ ...loadConfig({}), workers: 1, maxQueue: 1 });
-  const send = () => busy.inject({ method: "POST", url: "/v1/workbooks", payload: example });
-  const responses = await Promise.all([send(), send(), send()]);
-  expect(responses.map(({ statusCode }) => statusCode).sort()).toEqual([200, 200, 503]);
-  expect(responses.find(({ statusCode }) => statusCode === 503)?.headers["retry-after"]).toBe("5");
-  expect((await send()).statusCode).toBe(200);
+  const url = await open(busy);
+  const generate = () => sendJson(`${url}/v1/workbooks`, example);
+  const responses = await Promise.all([generate(), generate(), generate()]);
+  expect(responses.map(({ status }) => status).sort()).toEqual([200, 200, 503]);
+  expect(responses.find(({ status }) => status === 503)?.headers.get("retry-after")).toBe("5");
+  expect((await generate()).status).toBe(200);
   await busy.close();
 });
 
 it("não revela detalhes de defeitos internos", async () => {
   const pool = { run: () => Promise.reject(new Error("senha do banco")), close: () => Promise.resolve() };
-  const broken = createServer(loadConfig({}), { pool });
-  const response = await broken.inject({ method: "POST", url: "/v1/workbooks", payload: {} });
-  expect([response.statusCode, response.json()]).toEqual([500, { error: { code: "INTERNAL", message: "Erro interno." } }]);
+  const errors: unknown[] = [];
+  const broken = createServer(loadConfig({}), { pool, log: (_line, error) => error && errors.push(error) });
+  const response = await sendJson(`${await open(broken)}/v1/workbooks`, {});
+  expect([response.status, response.json()]).toEqual([500, { error: { code: "INTERNAL", message: "Erro interno." } }]);
+  // No log, sim: é ali que o defeito é investigado.
+  expect(errors).toEqual([new Error("senha do banco")]);
+  await broken.close();
+});
+
+it("ao encerrar, termina o que está em andamento", async () => {
+  const server = createServer(loadConfig({}));
+  const url = await open(server);
+  const response = sendJson(`${url}/v1/workbooks`, example);
+  await setTimeout(50);
+  await server.close();
+  expect((await response).status).toBe(200);
+  await expect(fetch(`${url}/health`)).rejects.toThrow();
+});
+
+describe("threads", () => {
+  /** Uma thread que faz o que a tarefa mandar. */
+  const file = new URL(`data:text/javascript,${encodeURIComponent(`
+    import { parentPort, threadId } from "node:worker_threads";
+    parentPort.on("message", (task) => {
+      if (task === "travar") while (true);
+      if (task === "sair") process.exit(3);
+      if (task === "memória") { const all = []; while (true) all.push(new Array(1e5).fill({})); }
+      if (task === "erro") return parentPort.postMessage({ ok: false, error: new Error("defeito") });
+      setTimeout(() => parentPort.postMessage({ ok: true, value: { task, threadId } }), 20);
+    });`)}`);
+  const create = (max: number) => new ThreadPool<string, { task: string; threadId: number }>(file, { max, memory: 32 });
+
+  it("divide as tarefas entre as threads e reaproveita as que ficam livres", async () => {
+    const pool = create(2);
+    const results = await Promise.all(["a", "b", "c", "d", "e"].map((task) => pool.run(task, 5000)));
+    expect(results.map(({ task }) => task)).toEqual(["a", "b", "c", "d", "e"]);
+    expect(new Set(results.map(({ threadId }) => threadId)).size).toBe(2);
+    await pool.close();
+  });
+
+  it.each([
+    ["travar", TaskTimeoutError],
+    ["sair", /encerrou no meio/],
+    ["memória", /memory/],
+    ["erro", /defeito/],
+  ])("depois de %s, a tarefa seguinte funciona", async (task, error) => {
+    const pool = create(1);
+    // A segunda já está na fila quando a primeira falha.
+    const [first, second] = await Promise.allSettled([pool.run(task, task === "travar" ? 500 : 20_000), pool.run("seguinte", 25_000)]);
+    expect(() => {
+      throw (first as PromiseRejectedResult).reason;
+    }).toThrow(error);
+    expect(second).toMatchObject({ status: "fulfilled", value: { task: "seguinte" } });
+    await pool.close();
+  });
+
+  it("conta o tempo na fila, sem derrubar quem está executando", async () => {
+    const pool = create(1);
+    await pool.run("aquecer", 5000);
+    const running = pool.run("a", 5000);
+    await expect(pool.run("b", 1)).rejects.toThrow(TaskTimeoutError);
+    expect(await running).toMatchObject({ task: "a" });
+    await pool.close();
+  });
+
+  it("ao encerrar, responde a quem ainda espera", async () => {
+    const pool = create(1);
+    const waiting = Promise.allSettled([pool.run("travar", 20_000), pool.run("b", 20_000)]);
+    await pool.close();
+    expect((await waiting).map(({ status }) => status)).toEqual(["rejected", "rejected"]);
+    await expect(pool.run("c", 1000)).rejects.toThrow("encerradas");
+  });
 });
 
 describe("configuração", () => {

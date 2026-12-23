@@ -1,14 +1,14 @@
 import { workbookJsonSchema } from "@xlsx-copilot/core";
 import { XLSX_MIME } from "@xlsx-copilot/writer";
-import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 import { isAuthorized } from "./auth.ts";
 import type { Config } from "./config.ts";
 import { ApiError } from "./errors.ts";
+import { createHttpServer, type HttpOptions, type HttpServer, type Route } from "./http.ts";
 import { createPool, type Pool } from "./pool.ts";
 import type { TaskResult } from "./worker.ts";
 
 interface ServerOptions {
-  logger?: boolean;
+  log?: HttpOptions["log"];
   /** Substitui as threads nos testes. */
   pool?: Pool;
 }
@@ -17,70 +17,59 @@ interface ServerOptions {
  * Monta o servidor. As rotas só traduzem HTTP: recebem o pedido, chamam o
  * motor e escolhem o status. Nenhuma regra de planilha fica aqui.
  */
-export function createServer(config: Config, { logger = false, pool = createPool(config) }: ServerOptions = {}): FastifyInstance {
-  const app = Fastify({ logger, bodyLimit: config.maxBodyBytes });
-  app.addHook("onClose", () => pool.close());
-
-  app.setNotFoundHandler(() => {
-    throw new ApiError(404, "NOT_FOUND", "Este endereço não existe.");
-  });
-
-  app.setErrorHandler((error: FastifyError | ApiError, request, reply) => {
-    const known = toApiError(error);
-    if (known.status === 500) request.log.error(error);
-    if (known.code === "BUSY") void reply.header("retry-after", "5");
-    return reply.status(known.status).send(known.toBody());
-  });
-
-  // Sem chave, para servir a quem verifica se o servidor está no ar.
-  app.get("/health", () => ({ status: "ok" }));
-
-  void app.register(
-    async (v1) => {
-      // Antes de ler o corpo: sem a chave, nem vale receber o documento.
-      v1.addHook("onRequest", async (request) => {
-        if (config.apiKey && !isAuthorized(request.headers.authorization, config.apiKey)) {
-          throw new ApiError(401, "UNAUTHORIZED", "Envie a chave no cabeçalho Authorization: Bearer <chave>.");
-        }
-      });
-
-      const schema = workbookJsonSchema();
-      v1.get("/schema", () => schema);
-
-      v1.post<{ Querystring: { filename?: string | string[] } }>("/workbooks", async (request, reply) => {
-        const result = await pool.run(request.body, { generate: true });
-        if (!result.ok) throw invalidDocument(result);
-        return reply
-          .type(XLSX_MIME)
-          .header("content-disposition", contentDisposition([request.query.filename ?? ""].flat()[0]!))
-          .send(Buffer.from(result.bytes!));
-      });
-
-      // Um documento com problemas é uma resposta normal desta rota, e não um erro.
-      v1.post("/workbooks/validate", async (request) => {
-        const result = await pool.run(request.body, { generate: false });
-        return result.ok
-          ? { valid: true, problems: [], truncated: false }
-          : { valid: false, problems: result.problems, truncated: result.truncated };
-      });
+export function createServer(config: Config, { log = () => {}, pool = createPool(config) }: ServerOptions = {}): HttpServer {
+  const schema = workbookJsonSchema();
+  const routes: Route[] = [
+    // Sem chave, para servir a quem verifica se o servidor está no ar.
+    { method: "GET", path: "/health", handle: () => ({ body: { status: "ok" } }) },
+    ...[
+      { method: "GET", path: "/v1/schema", handle: () => ({ body: schema }) } satisfies Route,
+      {
+        method: "POST",
+        path: "/v1/workbooks",
+        async handle({ json, query }) {
+          const result = await pool.run(await json(), { generate: true });
+          if (!result.ok) throw invalidDocument(result);
+          return { headers: { "content-type": XLSX_MIME, "content-disposition": contentDisposition(query.get("filename") ?? "") }, body: result.bytes! };
+        },
+      } satisfies Route,
+      {
+        // Um documento com problemas é uma resposta normal desta rota, e não um erro.
+        method: "POST",
+        path: "/v1/workbooks/validate",
+        async handle({ json }) {
+          const result = await pool.run(await json(), { generate: false });
+          return { body: result.ok ? { valid: true, problems: [], truncated: false } : { valid: false, problems: result.problems, truncated: result.truncated } };
+        },
+      } satisfies Route,
+    ].map((route) => withKey(route, config.apiKey)),
+  ];
+  const server = createHttpServer({ routes, maxBodyBytes: config.maxBodyBytes, log });
+  return {
+    listen: server.listen,
+    async close() {
+      // Nesta ordem: os pedidos em andamento ainda usam as threads.
+      await server.close();
+      await pool.close();
     },
-    { prefix: "/v1" },
-  );
+  };
+}
 
-  return app;
+/** Exige a chave antes de ler o corpo: sem ela, nem vale receber o documento. */
+function withKey(route: Route, apiKey: string | null): Route {
+  return {
+    ...route,
+    handle(request) {
+      if (apiKey && !isAuthorized(request.headers.authorization, apiKey)) {
+        throw new ApiError(401, "UNAUTHORIZED", "Envie a chave no cabeçalho Authorization: Bearer <chave>.");
+      }
+      return route.handle(request);
+    },
+  };
 }
 
 function invalidDocument({ problems, truncated }: Extract<TaskResult, { ok: false }>): ApiError {
   return new ApiError(422, "INVALID_DOCUMENT", "O documento tem problemas.", { problems, truncated });
-}
-
-function toApiError(error: FastifyError | ApiError): ApiError {
-  if (error instanceof ApiError) return error;
-  if (error.statusCode === 413) return new ApiError(413, "TOO_LARGE", "O pedido passa do tamanho máximo.");
-  if (error.statusCode === 415) return new ApiError(415, "INVALID_REQUEST", "Envie o documento como application/json.");
-  if (error.statusCode && error.statusCode < 500) return new ApiError(error.statusCode, "INVALID_REQUEST", "O corpo do pedido não é um JSON válido.");
-  // Detalhes de defeitos internos vão para o log, nunca para quem chamou.
-  return new ApiError(500, "INTERNAL", "Erro interno.");
 }
 
 /** Monta o cabeçalho com o nome do arquivo, sem deixar o pedido injetar nada nele. */

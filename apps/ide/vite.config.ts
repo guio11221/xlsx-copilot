@@ -19,8 +19,7 @@ export default defineConfig({
     {
       name: "politica-de-seguranca",
       // Só no aplicativo pronto: o recarregamento automático usa código embutido,
-      // que esta regra bloqueia. O Zod também tenta gerar código ao iniciar; o
-      // console mostra o bloqueio, e ele segue por um caminho sem isso.
+      // que esta regra bloqueia.
       apply: "build",
       transformIndexHtml: () => [
         {

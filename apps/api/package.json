@@ -8,8 +8,6 @@
   },
   "dependencies": {
     "@xlsx-copilot/core": "*",
-    "@xlsx-copilot/writer": "*",
-    "fastify": "^5.12.10",
-    "piscina": "^5.4.0"
+    "@xlsx-copilot/writer": "*"
   }
 }
