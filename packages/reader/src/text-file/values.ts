@@ -1,4 +1,4 @@
-import { dateToSerial, type FreeCell } from "@xlsx-copilot/core";
+import { dateToSerial, momentToSerial, type FreeCell } from "@xlsx-copilot/core";
 
 /** Como o arquivo escreve números e datas. Só se descobre olhando vários valores. */
 export interface Dialect {
@@ -47,6 +47,8 @@ export function toCell(source: string, dialect: Dialect): FreeCell {
   if (isCode(text)) return { value: text };
   const date = readDate(text, dialect);
   if (date !== null) return { value: date, format: { type: "date" } };
+  const moment = readMoment(text, dialect);
+  if (moment) return moment;
 
   const match = new RegExp(String.raw`^(?<minus>-)?\s*(?<symbol>${SYMBOL})?\s*(?<sign>[+-])?(?<digits>[\d.,]+)\s*(?<percent>%)?$`).exec(text);
   const { minus, symbol, sign, digits, percent } = match?.groups ?? {};
@@ -69,6 +71,23 @@ function readNumber(digits: string, decimal: Dialect["decimal"]): number | null 
   const plain = integers.replaceAll(group, "");
   if (plain.length + (fraction?.length ?? 0) > 15) return null;
   return Number(`${plain}.${fraction ?? 0}`);
+}
+
+const TIME = /^(?:(\S+)[ T])?(\d{1,4}:[0-5]\d(?::[0-5]\d(?:[.,]\d{1,6})?)?)(?:Z|\+00:00)?$/;
+
+/** Uma hora, com ou sem data. O formato repete o que estava escrito. */
+function readMoment(text: string, dialect: Dialect): FreeCell | null {
+  const [, day, time] = TIME.exec(text) ?? [];
+  if (time === undefined) return null;
+  const date = day === undefined ? null : readDate(day, dialect);
+  if (day !== undefined && date === null) return null;
+  // Os sistemas gravam até milionésimos, e o Excel mostra só milésimos.
+  const [clock = "", fraction = ""] = time.split(/[.,]/);
+  const value = momentToSerial(`${date ? `${date}T` : ""}${clock}${fraction && `.${fraction.slice(0, 3)}`}`);
+  if (value === null) return null;
+  const [hours = "", , seconds] = clock.split(":");
+  const code = (Number(hours) > 23 ? "[h]:mm" : hours.length === 1 ? "h:mm" : "hh:mm") + (seconds === undefined ? "" : ":ss") + (Number(fraction) > 0 ? `.${"0".repeat(Math.min(fraction.length, 3))}` : "");
+  return { value, format: { type: "custom", code: date ? `dd/mm/yyyy ${code}` : code } };
 }
 
 function readDate(text: string, { monthFirst }: Dialect): string | null {

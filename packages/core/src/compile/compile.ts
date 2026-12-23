@@ -4,7 +4,8 @@ import { isStyleOnly, type AnalyzedCell } from "../analysis/cells.ts";
 import { tableRowCount } from "../analysis/layout.ts";
 import type { SummaryTarget } from "../analysis/summary.ts";
 import { formatAddress, type Position } from "../excel/address.ts";
-import { dateToSerial } from "../excel/dates.ts";
+import { dateToSerial, momentToSerial } from "../excel/dates.ts";
+import { momentParts, totalFormat } from "../excel/format-code.ts";
 import { displayLength, TEXT_FORMAT, toNumberFormat } from "../excel/number-format.ts";
 import { CellIndex } from "../formula/cell-index.ts";
 import { aggregate } from "../formula/aggregate.ts";
@@ -138,7 +139,14 @@ function calculateFreeCell({ source, expression, circular }: AnalyzedCell, cells
   if (expression === null) return { error: "#NAME?" };
   if (expression) return evaluate(expression, () => null, cellsOf);
   const { value = null, format } = source;
-  return format?.type === "date" && typeof value === "string" ? (dateToSerial(value) ?? value) : value;
+  return toSerial(value, format);
+}
+
+/** Datas e horas vêm escritas por extenso no documento, e o Excel as guarda em dias. */
+function toSerial<T>(value: T, format: NumericFormat | undefined): T | number {
+  if (typeof value !== "string" || !format) return value;
+  if (format.type === "date") return dateToSerial(value) ?? value;
+  return (momentParts(format) && momentToSerial(value)) ?? value;
 }
 
 function looksNumeric(value: unknown): boolean {
@@ -232,7 +240,8 @@ function compileSummary(
     value: aggregate(name, values.map((value) => ({ value, isCell: true }))),
     formula: `${name}(${first}:${last})`,
   };
-  const format = formatOf(target);
+  const source = formatOf(target);
+  const format = source && summary.fn === "sum" ? totalFormat(source) : source;
   if (format) cell.format = format;
   const numberFormat = format && toNumberFormat(format);
   if (numberFormat !== undefined) cell.numberFormat = numberFormat;
@@ -240,7 +249,7 @@ function compileSummary(
 }
 
 function toCellValue(column: Column, value: RowValue): CellValue {
-  return column.type === "date" && typeof value === "string" ? (dateToSerial(value) ?? value) : value;
+  return toSerial(value, numericFormat(column));
 }
 
 function numericFormat(column: Column): NumericFormat | undefined {

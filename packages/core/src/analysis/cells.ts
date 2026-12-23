@@ -1,6 +1,7 @@
 import type { Block, FreeCell, PathSegment, SheetSpec, WorkbookSpec } from "@xlsx-copilot/spec";
 import { formatAddress, parseAddress, type Area, type Position } from "../excel/address.ts";
 import { dateToSerial } from "../excel/dates.ts";
+import { checkFormatCode } from "../excel/format-code.ts";
 import { checkCellText } from "../excel/text.ts";
 import type { Expression } from "../formula/ast.ts";
 import { CellIndex } from "../formula/cell-index.ts";
@@ -63,6 +64,9 @@ export function analyzeCells(
       problems.add("CELL_OVERLAP", path, `A célula ${address} fica por cima de um bloco.`);
       continue;
     }
+
+    const formatError = source.format?.type === "custom" ? checkFormatCode(source.format.code) : null;
+    if (formatError) problems.add("FORMAT_INVALID", [...path, "format", "code"], formatError);
 
     const cell: AnalyzedCell = { ...position, sheet: sheetIndex, source };
     if (source.formula === undefined) {

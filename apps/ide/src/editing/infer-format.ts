@@ -1,4 +1,4 @@
-import { parseFormula, referencedRanges, type Expression, type FunctionName, type NumericFormat, type Position } from "@xlsx-copilot/core";
+import { isPercent, momentParts, parseFormula, referencedRanges, totalFormat, type Expression, type FunctionName, type NumericFormat, type Position } from "@xlsx-copilot/core";
 import { pickFormat } from "../document/clip.ts";
 
 type FormatReader = (position: Position, sheet: string | undefined) => NumericFormat | undefined;
@@ -21,6 +21,7 @@ const KEEPS_UNIT: Partial<Record<FunctionName, (args: Expression[]) => Expressio
 };
 
 const DATE_FUNCTIONS: ReadonlySet<FunctionName> = new Set(["TODAY", "DATE", "EDATE", "EOMONTH", "WORKDAY"]);
+const HOURS: NumericFormat = { type: "custom", code: "hh:mm" };
 
 /**
  * Formato para uma fórmula nova em uma célula sem formato: a soma de valores em
@@ -33,15 +34,29 @@ export function inferFormat(formula: string, formatAt: FormatReader): NumericFor
   } catch {
     return null;
   }
+  if (expression.kind === "call" && expression.name === "NOW") return { type: "custom", code: "dd/mm/yyyy hh:mm" };
+  if (expression.kind === "call" && expression.name === "TIME") return HOURS;
+  if (expression.kind === "cell") {
+    const format = formatAt(expression.ref, expression.sheet);
+    return format ? pickFormat(format) : null;
+  }
   if (isDate(expression, formatAt)) return { type: "date" };
   const found = collectFormats(expression, formatAt);
   if (!found) return null;
-  const { formats, hasArithmetic } = found;
+  const { formats, hasArithmetic, hasProduct } = found;
   const currency = formats.find(({ type }) => type === "currency");
   if (currency) return pickFormat(currency);
   const [first] = formats;
+  const moments = formats.map(momentParts);
+  if (moments[0] && first?.type === "custom") {
+    // Fim menos início é uma duração, mesmo com a data junto. Horas vezes um número são outra unidade.
+    if (hasProduct || moments.some((moment) => moment && !moment.time)) return null;
+    const isTotal = hasArithmetic || (expression.kind === "call" && expression.name === "SUM");
+    if (!isTotal) return pickFormat(first);
+    return moments[0].date ? { type: "custom", code: "[h]:mm" } : totalFormat(pickFormat(first));
+  }
   // Porcentagem vezes número não é porcentagem, e data menos data são dias.
-  if (!first || (hasArithmetic && (first.type === "date" || first.type === "percent"))) return null;
+  if (!first || (hasArithmetic && (first.type === "date" || isPercent(first)))) return null;
   return pickFormat(first);
 }
 
@@ -50,8 +65,10 @@ function isDate(node: Expression, formatAt: FormatReader): boolean {
   switch (node.kind) {
     case "call":
       return DATE_FUNCTIONS.has(node.name);
-    case "cell":
-      return formatAt(node.ref, node.sheet)?.type === "date";
+    case "cell": {
+      const moment = momentParts(formatAt(node.ref, node.sheet));
+      return moment !== null && moment.date && !moment.time;
+    }
     case "group":
       return !node.percent && isDate(node.inner, formatAt);
     case "binary": {
@@ -64,9 +81,10 @@ function isDate(node: Expression, formatAt: FormatReader): boolean {
 }
 
 /** Os formatos das células que dão a unidade do resultado, ou `null` se a conta muda de unidade. */
-function collectFormats(expression: Expression, formatAt: FormatReader): { formats: NumericFormat[]; hasArithmetic: boolean } | null {
+function collectFormats(expression: Expression, formatAt: FormatReader): { formats: NumericFormat[]; hasArithmetic: boolean; hasProduct: boolean } | null {
   const formats: NumericFormat[] = [];
   let hasArithmetic = false;
+  let hasProduct = false;
   const visit = (node: Expression): boolean => {
     switch (node.kind) {
       case "call": {
@@ -75,6 +93,7 @@ function collectFormats(expression: Expression, formatAt: FormatReader): { forma
       }
       case "binary":
         hasArithmetic = true;
+        if (node.operator === "*") hasProduct = true;
         // Dividir reais por reais dá uma proporção, e comparar dá verdadeiro ou falso.
         return ["+", "-", "*"].includes(node.operator) && visit(node.left) && visit(node.right);
       case "unary":
@@ -93,5 +112,5 @@ function collectFormats(expression: Expression, formatAt: FormatReader): { forma
         return true;
     }
   };
-  return visit(expression) ? { formats, hasArithmetic } : null;
+  return visit(expression) ? { formats, hasArithmetic, hasProduct } : null;
 }

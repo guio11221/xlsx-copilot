@@ -1,5 +1,6 @@
 import type { Column, RowValue } from "@xlsx-copilot/spec";
-import { dateToSerial } from "../excel/dates.ts";
+import { dateToSerial, momentToSerial } from "../excel/dates.ts";
+import { checkFormatCode, momentParts } from "../excel/format-code.ts";
 import { checkCellText } from "../excel/text.ts";
 import type { ProblemCode } from "../problem-list.ts";
 
@@ -10,6 +11,7 @@ const EXPECTED: Record<Exclude<Column["type"], "formula">, { type: string; name:
   currency: { type: "number", name: "um número" },
   percent: { type: "number", name: "um número (0.1 para 10%)" },
   date: { type: "string", name: "uma data no formato AAAA-MM-DD" },
+  custom: { type: "number", name: "um número" },
 };
 
 /** Confere se um valor serve para a coluna. Devolve `null` quando está tudo certo. */
@@ -21,6 +23,12 @@ export function checkValue(column: Column, value: RowValue): { code: ProblemCode
   }
   if (value === null) return null;
 
+  // Com o código errado, não dá para saber o que a coluna espera, e o erro do código já basta.
+  if (column.type === "custom" && checkFormatCode(column.code) !== null) return null;
+  if (column.type === "custom" && typeof value === "string" && momentParts(column)) {
+    if (momentToSerial(value) !== null) return null;
+    return { code: "VALUE_DATE_INVALID", message: `"${value}" não é uma hora nem uma data. Use 14:30, 2026-12-23 ou 2026-12-23T14:30.` };
+  }
   const expected = EXPECTED[column.type];
   if (typeof value !== expected.type) {
     return { code: "VALUE_TYPE_MISMATCH", message: `A coluna "${name}" espera ${expected.name}.` };

@@ -28,7 +28,6 @@ const MESSAGES = {
   formulaNoResult: (count: number) => `${formulas(count)} sem resultado gravado no arquivo ${count === 1 ? "ficou" : "ficaram"} como texto.`,
   errorValue: (count: number) => `${cells(count)} com erro, como #N/D, ${count === 1 ? "ficou" : "ficaram"} com o erro como texto.`,
   textCut: (count: number) => `${cells(count)} com texto maior que o limite do Excel, de 32.767 caracteres, ${count === 1 ? "foi cortada" : "foram cortadas"}.`,
-  time: (count: number) => `${cells(count)} com hora: o aplicativo ainda não mostra horas. O valor virou número, em dias.`,
   chart: (count: number) => `${count === 1 ? "1 gráfico não foi trazido" : `${count} gráficos não foram trazidos`}: o tipo ainda não existe aqui ou os dados não vêm de células.`,
   chartBinary: (count: number) => `${count === 1 ? "1 gráfico não foi trazido" : `${count} gráficos não foram trazidos`}. Os de arquivos .xls ainda não são lidos.`,
   chartLook: (count: number) => `${count === 1 ? "1 gráfico foi simplificado" : `${count} gráficos foram simplificados`}. Compare com o original antes de usar.`,
@@ -44,7 +43,7 @@ const MESSAGES = {
   autoFilter: () => "Os filtros não foram trazidos.",
   hyperlink: () => "Os links ficaram só com o texto.",
   comment: () => "Os comentários não foram trazidos.",
-  numberFormat: (count: number) => `${cells(count)} com um formato de número ou de data que não existe aqui ${count === 1 ? "usa" : "usam"} o mais parecido.`,
+  numberFormat: (count: number) => `${cells(count)} com um formato de número que não entendemos ${count === 1 ? "mostra" : "mostram"} o número puro.`,
   richText: (count: number) => `${cells(count)} com formatação em só parte do texto ${count === 1 ? "ficou" : "ficaram"} com o texto simples.`,
   appearance: (count: number) => `${cells(count)} com bordas grossas ou coloridas ${count === 1 ? "usa" : "usam"} bordas pretas finas.`,
 } as const satisfies Record<string, (count: number, details: string) => string>;

@@ -29,14 +29,14 @@ O corpo é o próprio arquivo, sem formulário. O formato é reconhecido pelo co
 curl "http://127.0.0.1:3000/v1/convert?filename=vendas.xls" --data-binary @vendas.xls -o vendas.xlsx
 ```
 
-O cabeçalho `X-Conversion-Differences` resume o que mudou (`chart=1, time=12`) ou diz
+O cabeçalho `X-Conversion-Differences` resume o que mudou (`chart=1, comment=3`) ou diz
 `none`. O relatório completo traz a mensagem e as primeiras células de cada diferença:
 
 ```json
 {
   "sheets": ["Vendas"], "cells": 1200, "formulas": 84,
   "differences": [
-    { "code": "time", "count": 12, "message": "12 células com hora: …", "cells": [{ "sheet": "Vendas", "cell": "B2" }] }
+    { "code": "formulaResult", "count": 2, "message": "2 fórmulas dão aqui um resultado diferente…", "cells": [{ "sheet": "Vendas", "cell": "B2" }] }
   ]
 }
 ```
@@ -102,6 +102,22 @@ letra de `font` precisa existir no computador de quem abrir o arquivo.
 Para quebrar um texto em várias linhas, use `"style": { "wrap": true }`. Tabelas
 não podem ter células mescladas. As células de uma área mesclada contam no
 limite de células do documento.
+
+### Formatos
+
+`format`, em uma célula ou coluna de fórmula, e o tipo de uma coluna aceitam `number`,
+`currency`, `percent`, `date` e `custom`. O último leva um código de formato do Excel:
+
+```json
+"D1": { "value": "08:30", "format": { "type": "custom", "code": "hh:mm" } },
+"D2": { "formula": "SUM(D3:D9)", "format": { "type": "custom", "code": "[h]:mm" } },
+"D3": { "value": 12.5, "format": { "type": "custom", "code": "#,##0.0\" kg\";[Red]-#,##0.0\" kg\"" } }
+```
+
+- O código é sempre escrito em inglês, com `yyyy` e `0.00`. O Excel mostra no idioma de quem abre.
+- Com um código de data ou hora, o valor pode ser `14:30`, `14:30:15`, `2026-12-23` ou
+  `2026-12-23T14:30`, ou um número em dias: 0,5 é meio-dia. Use `[h]` para totais que passam de 24 horas.
+- Um código que o Excel recusaria volta como `FORMAT_INVALID`.
 
 ### Gráficos
 

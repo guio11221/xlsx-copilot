@@ -1,4 +1,4 @@
-import type { CellStyle } from "@xlsx-copilot/core";
+import { INDEXED_COLORS, type CellStyle } from "@xlsx-copilot/core";
 import { readNumberFormat, type ReadFormat } from "./number-format.ts";
 import { child, isTrue, readXml, type Attributes, type XmlNode } from "./xml.ts";
 
@@ -98,19 +98,12 @@ function readFont(font: CellStyle, name: string, attributes: Attributes, theme: 
   }
 }
 
-/** Cores fixas do Excel 97, ainda citadas pelo número. Começam no 8; as 8 primeiras as repetem. */
-const INDEXED = (
-  "000000 FFFFFF FF0000 00FF00 0000FF FFFF00 FF00FF 00FFFF 800000 008000 000080 808000 800080 008080 C0C0C0 808080 " +
-  "9999FF 993366 FFFFCC CCFFFF 660066 FF8080 0066CC CCCCFF 000080 FF00FF FFFF00 00FFFF 800080 800000 008080 0000FF " +
-  "00CCFF CCFFFF CCFFCC FFFF99 99CCFF FF99CC CC99FF FFCC99 3366FF 33CCCC 99CC00 FFCC00 FF9900 FF6600 666699 969696 " +
-  "003366 339966 003300 333300 993300 993366 333399 333333"
-).split(" ");
-
 export function readColor({ rgb, theme: themeIndex, indexed, tint }: Attributes, theme: readonly string[]): string | undefined {
   let color: string | undefined;
   if (rgb !== undefined) color = rgb.slice(-6);
   else if (themeIndex !== undefined) color = theme[Number(themeIndex)];
-  else if (indexed !== undefined) color = INDEXED[Number(indexed) < 8 ? Number(indexed) : Number(indexed) - 8];
+  // As 8 primeiras se repetem a partir do 8.
+  else if (indexed !== undefined) color = INDEXED_COLORS[Number(indexed) < 8 ? Number(indexed) : Number(indexed) - 8]?.slice(1);
   if (!color || !/^[0-9A-Fa-f]{6}$/.test(color)) return undefined;
   return `#${tint ? applyTint(color, Number(tint)) : color.toUpperCase()}`;
 }

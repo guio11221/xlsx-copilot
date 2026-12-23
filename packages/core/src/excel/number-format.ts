@@ -1,4 +1,6 @@
 import type { NumericFormat } from "@xlsx-copilot/spec";
+import { parseFormatCode } from "./format-code.ts";
+import { formatGeneral, formatValue, type FormattedValue } from "./format-value.ts";
 
 const DEFAULT_DECIMALS = 2;
 
@@ -28,6 +30,9 @@ export function toNumberFormat(format: NumericFormat): string | undefined {
       return `0${fraction(format.decimals ?? DEFAULT_DECIMALS)}%`;
     case "date":
       return "dd/mm/yyyy";
+    case "custom":
+      // Um código com erro já é um problema do documento, e a prévia mostra o número puro.
+      return parseFormatCode(format.code) ? format.code : undefined;
   }
 }
 
@@ -35,12 +40,21 @@ function fraction(decimals: number): string {
   return decimals === 0 ? "" : `.${"0".repeat(decimals)}`;
 }
 
-/** Quantos caracteres o número ocupa na tela, para calcular a largura da coluna. */
+/** Mostra um número ou texto como o Excel em português mostraria. */
+export function showValue(value: number | string, format: NumericFormat | undefined): FormattedValue {
+  const code = format && toNumberFormat(format);
+  if (code !== undefined) return formatValue(value, code);
+  return { text: typeof value === "string" ? value : formatGeneral(value) };
+}
+
+/**
+ * Quantos caracteres o número ocupa na tela, para calcular a largura da coluna.
+ * Nos formatos simples, conta em vez de escrever: a prévia passa por todas as
+ * células a cada mudança, e assim ela fica duas vezes mais rápida.
+ */
 export function displayLength(value: number, format: NumericFormat | undefined): number {
   if (format?.type === "date") return 10;
-  if (!format || (format.type === "number" && format.decimals === undefined)) {
-    return String(Number(value.toPrecision(10))).length;
-  }
+  if (!format || format.type === "custom" || (format.type === "number" && format.decimals === undefined)) return showValue(value, format).text.length;
   const decimals = format.decimals ?? DEFAULT_DECIMALS;
   const shown = Math.abs(format.type === "percent" ? value * 100 : value);
   const integers = Math.max(1, Math.floor(Math.log10(Math.max(shown, 1))) + 1);

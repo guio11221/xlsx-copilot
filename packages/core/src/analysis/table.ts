@@ -1,4 +1,5 @@
 import type { PathSegment, TableBlock } from "@xlsx-copilot/spec";
+import { checkFormatCode } from "../excel/format-code.ts";
 import { checkCellText } from "../excel/text.ts";
 import { referencedColumns, type Expression } from "../formula/ast.ts";
 import { parseFormula } from "../formula/parse.ts";
@@ -26,6 +27,10 @@ export function analyzeTable(table: TableBlock, path: readonly PathSegment[], pr
 
     const headerError = checkCellText(column.header);
     if (headerError) problems.add("TEXT_INVALID", [...columnPath, "header"], headerError);
+
+    const [format, formatPath] = column.type === "formula" ? [column.format, [...columnPath, "format"]] : [column, columnPath];
+    const formatError = format?.type === "custom" ? checkFormatCode(format.code) : null;
+    if (formatError) problems.add("FORMAT_INVALID", [...formatPath, "code"], formatError);
 
     if (column.type === "formula") {
       try {

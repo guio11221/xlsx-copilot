@@ -1,4 +1,5 @@
 import type { Block, PathSegment, SummaryBlock, TableBlock } from "@xlsx-copilot/spec";
+import { momentParts } from "../excel/format-code.ts";
 import { checkCellText } from "../excel/text.ts";
 import type { ProblemList } from "../problem-list.ts";
 
@@ -41,11 +42,12 @@ export function resolveSummary(
   }
 
   // Fórmulas sem formato podem resultar em qualquer tipo, então são aceitas.
-  const type = column.type === "formula" ? (column.format?.type ?? "number") : column.type;
-  const numeric = type === "number" || type === "currency" || type === "percent";
-  const allowed = summary.fn === "count" || numeric || (type === "date" && (summary.fn === "min" || summary.fn === "max"));
+  const format = column.type === "formula" ? (column.format ?? { type: "number" }) : column.type === "text" || column.type === "boolean" ? undefined : column;
+  // Horas se somam, mas de datas só há a primeira e a última.
+  const hasDates = momentParts(format)?.date ?? false;
+  const allowed = summary.fn === "count" || (format && !hasDates) || (hasDates && (summary.fn === "min" || summary.fn === "max"));
   if (!allowed) {
-    const message = `"${summary.fn}" não se aplica à coluna "${column.key}", que é do tipo ${type}.`;
+    const message = `"${summary.fn}" não se aplica à coluna "${column.key}", que é do tipo ${hasDates ? "date" : column.type}.`;
     problems.add("SUMMARY_TYPE_MISMATCH", [...path, "fn"], message);
   }
   return { table, columnIndex };

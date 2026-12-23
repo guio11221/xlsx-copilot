@@ -40,7 +40,6 @@ abrir. O arquivo guarda os nomes em inglês; o aplicativo os traduz.
 
 - `TEXT` e `VALUE` dependem do idioma do computador (`dd/mm/aaaa` ou
   `dd/mm/yyyy`), e o mesmo arquivo pode dar resultados diferentes.
-- `NOW` e as funções de hora esperam o aplicativo mostrar horas.
 - Contas com intervalos inteiros, como `SUMPRODUCT((A1:A9="x")*B1:B9)`, e
   resultados que se espalham por várias células.
 

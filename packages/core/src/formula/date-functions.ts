@@ -1,4 +1,4 @@
-import { datePartsOf, partsToSerial } from "../excel/dates.ts";
+import { datePartsOf, partsToSerial, partsToTime } from "../excel/dates.ts";
 import type { RangeView } from "./range-view.ts";
 import { isError, type CellError, type CellValue } from "./values.ts";
 
@@ -10,6 +10,27 @@ const INVALID: CellError = { error: "#NUM!" };
 /** Hoje, no fuso do computador. O Excel recalcula ao abrir o arquivo. */
 export function today(now = new Date()): number {
   return partsToSerial(now.getFullYear(), now.getMonth() + 1, now.getDate())!;
+}
+
+/** NOW. O Excel guarda centésimos de segundo. */
+export function now(date = new Date()): number {
+  const seconds = date.getSeconds() + Math.floor(date.getMilliseconds() / 10) / 100;
+  return today(date) + partsToTime(date.getHours(), date.getMinutes(), seconds);
+}
+
+/** TIME. O que passa do normal avança, e dias inteiros são descartados: TIME(25,0,0) é 1 hora. */
+export function createTime(hours: number, minutes: number, seconds: number): CellValue {
+  if ([hours, minutes, seconds].some((part) => Math.abs(part) > 32_767)) return INVALID;
+  const total = hours * 3600 + minutes * 60 + seconds;
+  return total < 0 ? INVALID : partsToTime(0, 0, total % 86_400);
+}
+
+/** HOUR, MINUTE e SECOND. Arredondam para o segundo mais próximo, como o Excel. */
+export function timePart(part: "hour" | "minute" | "second", serial: number): CellValue {
+  if (!datePartsOf(serial)) return INVALID;
+  const seconds = Math.round(serial * 86_400) % 86_400;
+  if (part === "second") return seconds % 60;
+  return part === "minute" ? Math.floor(seconds / 60) % 60 : Math.floor(seconds / 3600);
 }
 
 /** DATE. Mês e dia fora do normal avançam ou voltam: DATE(2026,14,1) é 1º de fevereiro de 2027. */

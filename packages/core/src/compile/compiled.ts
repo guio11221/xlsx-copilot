@@ -14,7 +14,7 @@ export interface CompiledCell {
   value: CellValue;
   /** Fórmula na sintaxe do Excel, sem o `=`. */
   formula?: string;
-  /** O resultado muda com o passar dos dias, porque a fórmula usa TODAY direta ou indiretamente. */
+  /** O resultado muda com o passar dos dias, porque a fórmula usa TODAY ou NOW direta ou indiretamente. */
   isDaily?: true;
   /** Código de formato do Excel, como `0.00%`. */
   numberFormat?: string;

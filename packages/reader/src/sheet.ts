@@ -1,4 +1,19 @@
-import { columnLetter, EXCEL, formatAddress, formatRange, isError, MAX_MERGED_CELLS, serialToDate, type Area, type CellValue, type FreeCell, type SheetSpec } from "@xlsx-copilot/core";
+import {
+  columnLetter,
+  EXCEL,
+  formatAddress,
+  formatRange,
+  formatValue,
+  isError,
+  MAX_MERGED_CELLS,
+  momentParts,
+  serialToDate,
+  toNumberFormat,
+  type Area,
+  type CellValue,
+  type FreeCell,
+  type SheetSpec,
+} from "@xlsx-copilot/core";
 import { translateFormula } from "./formulas.ts";
 import { cutText, type LossCell, type LossCode, type LossList } from "./losses.ts";
 import { usableNames } from "./names.ts";
@@ -120,9 +135,8 @@ export class SheetTranslator {
       const translated = raw.isArray ? { loss: "formulaOther" as const } : translateFormula(raw.formula, this.#sheetNames[this.#index]!, this.#sheetNames, this.#names);
       if ("formula" in translated) {
         if (value !== undefined) this.#results.set(`${this.#index}!${address}`, value);
-        if (number.hasTime) this.#losses.add("time", place);
-        else if (number.isApproximate) this.#losses.add("numberFormat", place);
-        return { formula: translated.formula, ...(number.format && !number.hasTime && { format: number.format }), ...look };
+        if (number.isUnknown) this.#losses.add("numberFormat", place);
+        return { formula: translated.formula, ...(number.format && { format: number.format }), ...look };
       }
       if (value === undefined) {
         this.#losses.add("formulaNoResult", place);
@@ -139,22 +153,23 @@ export class SheetTranslator {
       if (raw.formula === undefined) this.#losses.add("errorValue", place);
       return { value: value.error, ...look };
     }
-    if (typeof value !== "number") return { value, ...look };
+    if (typeof value !== "number") {
+      // Um formato pode mudar também os textos, como `@" *"`, ou esconder tudo, como `;;;`.
+      const { format } = number;
+      const isChanged = typeof value === "string" && format?.type === "custom" && formatValue(value, format.code).text.trim() !== value.trim();
+      return { value, ...(isChanged && { format }), ...look };
+    }
     return { ...this.#readNumber(value, number, place), ...look };
   }
 
-  #readNumber(value: number, { format, hasTime, isPlainInteger, isApproximate }: ReadStyle["number"], place: LossCell): FreeCell {
-    if (format?.type === "date" || hasTime) {
-      const date = Number.isInteger(value) && format ? serialToDate(value) : null;
-      if (date !== null && isApproximate) this.#losses.add("numberFormat", place);
-      if (date !== null) return { value: date, format: { type: "date" } };
-      this.#losses.add("time", place);
-      return { value };
-    }
-    if (isApproximate) this.#losses.add("numberFormat", place);
-    // Sem formato, 2026 continua 2026 em vez de virar 2.026.
-    if (isPlainInteger && !Number.isInteger(value)) return { value, format: { type: "number", decimals: 0 } };
-    return { value, ...(format && { format }) };
+  #readNumber(value: number, { format, isPlainInteger, isUnknown }: ReadStyle["number"], place: LossCell): FreeCell {
+    if (isUnknown) this.#losses.add("numberFormat", place);
+    // Sem formato, anos e códigos ficam mais simples de editar.
+    if (!format || (isPlainInteger && Number.isInteger(value) && Math.abs(value) < 1e10)) return { value };
+    if (format.type !== "date") return { value, format };
+    const date = Number.isInteger(value) ? serialToDate(value) : null;
+    // Nossas datas não guardam a hora: com ela, o valor continua sendo um número.
+    return date === null ? { value, format: { type: "custom", code: toNumberFormat(format)! } } : { value: date, format };
   }
 
   /** `undefined` é uma célula sem valor gravado. */
@@ -180,8 +195,7 @@ export class SheetTranslator {
       default: {
         const number = Number(value);
         if (value.trim() === "" || !Number.isFinite(number)) return undefined;
-        const { format, hasTime } = this.#parts.styles[styleIndex]?.number ?? {};
-        const days = format?.type === "date" || hasTime ? number + this.#dayOffset : number;
+        const days = this.#dayOffset > 0 && momentParts(this.#parts.styles[styleIndex]?.number.format)?.date ? number + this.#dayOffset : number;
         // Além de 15 dígitos o Excel não garante o valor, e o nosso formato recusa.
         return Number.isInteger(days) ? Number(days.toPrecision(15)) : days;
       }

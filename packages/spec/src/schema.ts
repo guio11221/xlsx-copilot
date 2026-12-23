@@ -26,9 +26,14 @@ const numberFormat = object({ type: literal("number"), decimals: optional(decima
 const currencyFormat = object({ type: literal("currency"), currency, decimals: optional(decimals) });
 const percentFormat = object({ type: literal("percent"), decimals: optional(decimals) });
 const dateFormat = object({ type: literal("date") });
+/**
+ * Qualquer outro formato, pelo código do Excel em inglês: `hh:mm`, `0.0" kg"`.
+ * Datas e horas são números, em dias, ou textos como `14:30` e `2026-12-23T14:30`.
+ */
+const customFormat = object({ type: literal("custom"), code: text({ max: 255 }) });
 
 /** Como exibir o resultado de uma fórmula. */
-const formulaFormat = variants(numberFormat, currencyFormat, percentFormat, dateFormat);
+const formulaFormat = variants(numberFormat, currencyFormat, percentFormat, dateFormat, customFormat);
 
 const hexColor = text({ pattern: /^#[0-9A-Fa-f]{6}$/, hint: "Use uma cor como #1F4E78." });
 
@@ -67,6 +72,7 @@ const column = variants(
   object({ ...currencyFormat.fields, ...columnBase }),
   object({ ...percentFormat.fields, ...columnBase }),
   object({ ...dateFormat.fields, ...columnBase }),
+  object({ ...customFormat.fields, ...columnBase }),
   object({ ...columnBase, type: literal("formula"), formula: text(), format: optional(formulaFormat) }),
 );
 

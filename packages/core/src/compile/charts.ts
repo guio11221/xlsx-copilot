@@ -2,7 +2,7 @@ import type { NumericFormat } from "@xlsx-copilot/spec";
 import type { AnalyzedChart, ChartArea } from "../analysis/charts.ts";
 import type { Area, Position } from "../excel/address.ts";
 import { formatAddress } from "../excel/address.ts";
-import { serialToDate } from "../excel/dates.ts";
+import { showValue } from "../excel/number-format.ts";
 import type { CellReader } from "../formula/range-view.ts";
 import { printReference } from "../formula/print.ts";
 import { printSheetPrefix } from "../formula/sheet-ref.ts";
@@ -98,14 +98,13 @@ function toText(value: CellValue, format: NumericFormat | undefined): string {
   if (value === null) return "";
   if (isError(value)) return value.error;
   if (typeof value === "boolean") return value ? "VERDADEIRO" : "FALSO";
-  if (typeof value === "number" && format?.type === "date") return serialToDate(value)?.split("-").reverse().join("/") ?? String(value);
-  return String(value);
+  return showValue(value, format).text.trim();
 }
 
 /** O formato da primeira série, sem os centavos quando os valores são grandes: em um gráfico eles só atrapalham. */
 function roundedFormat(series: readonly ChartData<number | null>[]): NumericFormat | undefined {
   const format = series[0]?.format;
-  if (!format || format.type === "date") return format;
+  if (!format || format.type === "date" || format.type === "custom") return format;
   const largest = series.reduce((max, { values }) => values.reduce<number>((current, value) => Math.max(current, Math.abs(value ?? 0)), max), 0);
   return largest >= (format.type === "percent" ? 0.1 : 10) ? { ...format, decimals: 0 } : format;
 }

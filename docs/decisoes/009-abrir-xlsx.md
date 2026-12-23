@@ -28,11 +28,15 @@ aberto pelo pacote `zip` ([decisão 004](004-gravador-proprio.md)).
 A leitura roda na tela, que é isolada do disco. Há limites de 50 MB por arquivo,
 400 MB depois de descompactado e 300 mil células.
 
+## Formatos de número
+
+Todo código de formato é mantido ([decisão 016](016-formatos.md)). Ele só vira um dos
+nossos formatos simples se mostrar tudo do mesmo jeito.
+
 ## Limites conhecidos
 
 - Referências a outros arquivos, ou a várias abas de uma vez (`Jan:Mar!A1`),
   viram valores fixos.
-- Horas viram números, em dias.
 - Imagens, filtros, validações e formatação condicional não vêm.
 - Gráficos vêm com os dados, as cores e os títulos. O que não vem está na
   [decisão 012](012-graficos.md).

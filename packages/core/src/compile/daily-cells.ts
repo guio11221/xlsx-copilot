@@ -4,8 +4,8 @@ import { CellIndex } from "../formula/cell-index.ts";
 import { referencedRanges } from "../formula/references.ts";
 
 /**
- * Descobre as fórmulas cujo resultado muda a cada dia: as que usam TODAY e as
- * que leem alguma delas. Precisa receber as fórmulas na ordem de cálculo.
+ * Descobre as fórmulas cujo resultado muda com o tempo: as que usam TODAY ou NOW e
+ * as que leem alguma delas. Precisa receber as fórmulas na ordem de cálculo.
  */
 export class DailyCells {
   readonly #isNeeded: boolean;
@@ -13,7 +13,7 @@ export class DailyCells {
   readonly #found = new Map<number, CellIndex<true>>();
 
   constructor(formulas: readonly AnalyzedCell[]) {
-    // Quase nenhum documento usa TODAY, e nesses não há o que procurar.
+    // Quase nenhum documento usa TODAY nem NOW, e nesses não há o que procurar.
     this.#isNeeded = formulas.some(({ expression }) => expression && usesToday(expression));
   }
 
@@ -36,7 +36,7 @@ export class DailyCells {
 function usesToday(expression: Expression): boolean {
   let found = false;
   walk(expression, (node) => {
-    if (node.kind === "call" && node.name === "TODAY") found = true;
+    if (node.kind === "call" && (node.name === "TODAY" || node.name === "NOW")) found = true;
   });
   return found;
 }

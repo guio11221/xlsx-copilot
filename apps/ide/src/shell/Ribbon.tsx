@@ -1,5 +1,6 @@
-import { FUNCTIONS, type NumericFormat } from "@xlsx-copilot/core";
+import { FUNCTIONS } from "@xlsx-copilot/core";
 import { useState, type ReactNode } from "react";
+import { QUICK_FORMATS, quickFormatOf } from "../editing/number-formats.ts";
 import { Icon } from "../icons/Icon.tsx";
 import type { ChartActions } from "../chart/chart-actions.ts";
 import { canStack, CHART_TYPE_LIST, CHART_TYPES, hasAxes } from "../chart/types.tsx";
@@ -21,16 +22,6 @@ const FONTS = [
   "Garamond", "Georgia", "Palatino Linotype", "Segoe UI", "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana",
 ];
 
-const FORMATS: Record<string, { label: string; format: NumericFormat | null }> = {
-  general: { label: "Geral", format: null },
-  number: { label: "Número", format: { type: "number", decimals: 2 } },
-  BRL: { label: "Moeda (R$)", format: { type: "currency", currency: "BRL" } },
-  USD: { label: "Moeda ($)", format: { type: "currency", currency: "USD" } },
-  EUR: { label: "Moeda (€)", format: { type: "currency", currency: "EUR" } },
-  percent: { label: "Porcentagem", format: { type: "percent" } },
-  date: { label: "Data", format: { type: "date" } },
-};
-
 interface RibbonProps {
   actions: SheetActions;
   charts: ChartActions;
@@ -39,6 +30,8 @@ interface RibbonProps {
   onExport: () => void;
   canExport: boolean;
   onEdit: (action: "cut" | "copy" | "paste") => void;
+  /** Abre o painel de formatos embaixo da lista. */
+  onFormat: (anchor: DOMRect) => void;
   onFind: () => void;
   onReplace: () => void;
   /** Liga ou desliga o pincel, que leva a aparência da seleção para a próxima. */
@@ -122,7 +115,7 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
 const Rows = ({ children }: { children: ReactNode }) => <div className="tool-rows">{children}</div>;
 const Row = ({ children }: { children: ReactNode }) => <div className="tool-row">{children}</div>;
 
-function HomeTab({ actions, onEdit, onFind, onReplace, onPainter, isPainting, onLeave }: RibbonProps) {
+function HomeTab({ actions, onFormat, onEdit, onFind, onReplace, onPainter, isPainting, onLeave }: RibbonProps) {
   const cell = actions.activeCell;
   const style = cell?.style;
   const role = cell?.role;
@@ -139,7 +132,7 @@ function HomeTab({ actions, onEdit, onFind, onReplace, onPainter, isPainting, on
   };
   const align = (value: "left" | "center" | "right") => () => actions.styleCells({ align: style?.align === value ? null : value });
   const format = cell?.format;
-  const formatId = !format ? "general" : format.type === "currency" ? format.currency : format.type;
+  const formatId = quickFormatOf(format);
 
   return (
     <>
@@ -276,13 +269,16 @@ function HomeTab({ actions, onEdit, onFind, onReplace, onPainter, isPainting, on
             className="wide"
             value={formatId}
             onChange={(event) => {
-              actions.formatCells(FORMATS[event.target.value]!.format);
+              if (event.target.value === "more") return onFormat(event.target.getBoundingClientRect());
+              actions.formatCells(QUICK_FORMATS[event.target.value]!.format);
               onLeave();
             }}
           >
-            {Object.entries(FORMATS).map(([id, { label }]) => (
+            {Object.entries(QUICK_FORMATS).map(([id, { label }]) => (
               <option key={id} value={id}>{label}</option>
             ))}
+            {formatId === "custom" && <option value="custom" hidden>Personalizado</option>}
+            <option value="more">Mais formatos…</option>
           </select>
           <Row>
             <ToolButton label="Formato de moeda" icon={<Icon name="currency" />} onClick={() => actions.formatCells({ type: "currency", currency: "BRL" })} />

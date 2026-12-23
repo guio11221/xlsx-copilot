@@ -31,9 +31,9 @@ describe("áreas mescladas", () => {
 
   it("um número mesclado não alarga a primeira coluna", () => {
     const widths = (merges: string[]) => previewWorkbook(sheet({ cells: { A1: { value: 123456789012 } }, merges })).sheets[0]!.columnWidths.get(1);
-    expect(widths([])).toBe(14);
+    expect(widths([])).toBe(13);
     expect(widths(["A1:B1"])).toBeUndefined();
-    expect(widths(["A1:A2"])).toBe(14);
+    expect(widths(["A1:A2"])).toBe(13);
   });
 
   it("as células escondidas contam no limite da API", () => {

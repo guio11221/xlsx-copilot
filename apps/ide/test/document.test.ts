@@ -88,11 +88,11 @@ describe("leitura do que foi digitado", () => {
     ["00123", "text", "00123"],
     [" ", "number", null],
   ] as const)("%s em %s", (text, type, expected) => {
-    expect(parseInput(text, type)).toBe(expected);
+    expect(parseInput(text, type === "currency" ? { type, currency: "BRL" } : { type })).toBe(expected);
   });
 
   it.each([[0.07, "percent"], [1234.56, "number"], ["2026-12-23", "date"], [true, "boolean"]] as const)("%s vai e volta", (value, type) => {
-    expect(parseInput(toEditText(value, type), type)).toBe(value);
+    expect(parseInput(toEditText(value, { type }), { type })).toBe(value);
   });
 });
 

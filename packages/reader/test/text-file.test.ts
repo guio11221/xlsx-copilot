@@ -41,6 +41,16 @@ describe("texto separado", () => {
     });
   });
 
+  it("lê horas, com ou sem data, e guarda como estavam escritas", async () => {
+    const { cells } = await read("8:30;14:30:15;36:00;23/12/2026 18:00;2026-12-23T18:00:00Z;12:00:00.500000;12:75;16:9;x 10:00\n;;;;;;;;");
+    const custom = (value: number, code: string) => ({ value, format: { type: "custom", code } });
+    expect(cells).toEqual({
+      A1: custom(8.5 / 24, "h:mm"), B1: custom((14 * 3600 + 30 * 60 + 15) / 86_400, "hh:mm:ss"), C1: custom(1.5, "[h]:mm"),
+      D1: custom(46_379.75, "dd/mm/yyyy hh:mm"), E1: custom(46_379.75, "dd/mm/yyyy hh:mm:ss"), F1: custom(43_200.5 / 86_400, "hh:mm:ss.000"),
+      G1: { value: "12:75" }, H1: { value: "16:9" }, I1: { value: "x 10:00" },
+    });
+  });
+
   it("descobre se o mês vem primeiro", async () => {
     expect((await values("a,02/03/2026\nb,12/25/2026")).B1).toBe("2026-02-03");
     expect((await values("a;02/03/2026\nb;25/12/2026")).B1).toBe("2026-03-02");

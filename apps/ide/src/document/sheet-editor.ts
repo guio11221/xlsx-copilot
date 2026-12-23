@@ -8,10 +8,13 @@ import {
   formatRange,
   mapReferences,
   MAX_MERGED_CELLS,
+  momentParts,
+  momentToSerial,
   parseAddress,
   parseRange,
   placeBlocks,
   serialToDate,
+  toNumberFormat,
   type Area,
   type Block,
   type Chart,
@@ -178,8 +181,8 @@ export class SheetEditor {
     this.#removeMerges(area);
     this.#editCellsIn(area, (cell) => {
       const { style: _style, format, ...rest } = cell;
-      // Sem o formato, a data viraria um texto. Ela fica como está.
-      return format?.type === "date" ? { ...rest, format } : rest;
+      // Sem o formato, uma data viraria um texto, e uma hora, um número. Elas ficam como estão.
+      return momentParts(format) ? { ...rest, format } : rest;
     });
     this.#forEachColumnIn(area, (index, column) => {
       const table = this.#blocks[index] as TableBlock;
@@ -540,7 +543,7 @@ export class SheetEditor {
       for (const row of [...rows].sort((a, b) => b - a)) this.#removeAndShift("row", row, 1, { from: area.left, to: area.right });
       return;
     }
-    const numeric = table.columns.filter(({ type }) => type === "number" || type === "currency" || type === "formula");
+    const numeric = table.columns.filter(isWorthAdding);
     const totals = numeric.length > 0 ? numeric : [table.columns.at(-1)!];
     this.#shift("row", area.bottom + 1, 1, { from: area.left, to: area.right }, this.#placed);
     const hasLabelSpace = totals[0] !== table.columns[0];
@@ -606,7 +609,7 @@ export class SheetEditor {
     this.#chooseType(index, column, text);
     const { type } = (this.#blocks[index] as TableBlock).columns[column]!;
     if (type !== definition.type) return this.#writeTableCell(index, row, column, position, text, single);
-    this.#setRowValue(index, row, definition.key, parseInput(text.replace(/^'/, ""), definition.type));
+    this.#setRowValue(index, row, definition.key, parseInput(text.replace(/^'/, ""), definition));
   }
 
   /** Uma fórmula digitada em uma tabela vale para a coluna toda, como no Excel. */
@@ -653,7 +656,7 @@ export class SheetEditor {
       const area = areas[0]!;
       if (block.type !== "table" || position.row !== area.bottom + 1 || position.col < area.left || position.col > area.right) continue;
       const column = block.columns[position.col - area.left]!;
-      if (column.type === "formula" || checkValue(column, parseInput(text, column.type))) return false;
+      if (column.type === "formula" || checkValue(column, parseInput(text, column))) return false;
       const line = { top: position.row, bottom: position.row, left: area.left, right: area.right };
       if (this.#placed.some(({ areas }) => areas.some((part) => intersects(part, line)))) return false;
       if (this.#merges.some((merge) => intersects(merge, line))) return false;
@@ -1004,6 +1007,11 @@ function withFormat(cell: FreeCell, format: NumericFormat | null): FreeCell {
   const { format: previous, ...rest } = cell;
   let { value } = cell;
   if (previous?.type === "date" && format?.type !== "date" && typeof value === "string") value = dateToSerial(value) ?? value;
+  if (previous?.type === "custom" && typeof value === "string" && momentParts(previous)) value = momentToSerial(value) ?? value;
+  // Nossas datas não guardam a hora. Com ela, o valor continua sendo um número.
+  if (format?.type === "date" && typeof value === "number" && !Number.isInteger(value)) {
+    return { ...rest, value, format: { type: "custom", code: toNumberFormat(format)! } };
+  }
   if (format?.type === "date" && previous?.type !== "date" && value !== undefined) {
     // Um texto não vira data só por mudar o formato, e um número pode não ser uma data.
     const date = typeof value === "number" ? serialToDate(value) : null;
@@ -1013,8 +1021,15 @@ function withFormat(cell: FreeCell, format: NumericFormat | null): FreeCell {
   return { ...rest, ...(value !== undefined && { value }), ...(format && { format }) };
 }
 
+/** Diz se faz sentido somar a coluna. Datas, porcentagens e horários como o de entrada não têm total. */
+function isWorthAdding(column: Column): boolean {
+  if (column.type === "text" || column.type === "boolean" || column.type === "percent") return false;
+  const moment = momentParts(column.type === "formula" ? column.format : column);
+  return moment === null || moment.elapsed;
+}
+
 function isNumeric(column: Column): column is Extract<Column, NumericFormat> {
-  return column.type === "number" || column.type === "currency" || column.type === "percent" || column.type === "date";
+  return ["number", "currency", "percent", "date", "custom"].includes(column.type);
 }
 
 /** Troca `B2*C2` por `{quantidade}*{preco}`. `null` se usar algo fora da linha. */

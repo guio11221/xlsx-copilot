@@ -1,6 +1,6 @@
-import { adjustFormula, dateToSerial, serialToDate, type Area } from "@xlsx-copilot/core";
+import { adjustFormula, dateToSerial, momentParts, serialToDate, type Area } from "@xlsx-copilot/core";
 import { EMPTY_CLIP, type ClipCell } from "./clip.ts";
-import { toEditText } from "./input.ts";
+import { PLAIN, toEditText } from "./input.ts";
 
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const WEEKDAYS = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"];
@@ -44,14 +44,16 @@ function continueSeries(line: readonly ClipCell[], offset: number, cell: ClipCel
   );
   if (serials.every((serial) => serial !== null)) {
     const isDate = cell.cell.format?.type === "date";
-    const step = serials.length === 1 ? (isDate ? 1 : 0) : serials[1]! - serials[0]!;
+    // Um só valor continua dia a dia ou, sem data, de hora em hora.
+    const moment = momentParts(cell.cell.format);
+    const step = serials.length === 1 ? (moment?.date ? 1 : moment ? 1 / 24 : 0) : serials[1]! - serials[0]!;
     // Só é uma sequência se o passo for o mesmo do começo ao fim.
     const regular = serials.every((serial, position) => position === 0 || Math.abs(serial - serials[position - 1]! - step) < 1e-9);
     if (!regular) return cell;
     const next = Number((serials[0]! + step * offset).toPrecision(15));
     const value = isDate ? serialToDate(next) : next;
     if (value === null) return EMPTY_CLIP;
-    return { cell: { ...cell.cell, value }, text: toEditText(value, cell.cell.format?.type ?? "number") };
+    return { cell: { ...cell.cell, value }, text: toEditText(value, cell.cell.format ?? PLAIN) };
   }
 
   const named = continueNames(line, offset);

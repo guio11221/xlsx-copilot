@@ -1,4 +1,4 @@
-import { renameInFormula, type Column, type ColumnType, type NumericFormat, type RowValue, type TableBlock } from "@xlsx-copilot/core";
+import { dateToSerial, momentParts, momentToSerial, renameInFormula, serialToDate, type Column, type ColumnType, type NumericFormat, type RowValue, type TableBlock } from "@xlsx-copilot/core";
 import { parseInput, toEditText } from "./input.ts";
 import { keyFromHeader } from "./keys.ts";
 import type { BlockRef } from "./commands.ts";
@@ -99,9 +99,21 @@ function changeType(table: TableBlock, index: number, type: ColumnType): TableBl
       // Uma coluna calculada não guarda valores. O desfazer os traz de volta.
       if (type === "formula") return omit(row, key);
       // Refaz a leitura do texto: "10,5" em coluna de texto vira o número 10.5.
-      return { ...row, [key]: parseInput(toEditText(row[key]!, column.type), type) };
+      return { ...row, [key]: convertValue(row[key]!, column, next.columns[index]!) };
     }),
   };
+}
+
+function convertValue(value: RowValue, from: Column, to: Column): RowValue {
+  if (from.type === "custom" || to.type === "custom") {
+    // Entre números, datas e horas muda só a forma de mostrar.
+    const serial = typeof value === "string" ? (from.type === "date" ? dateToSerial(value) : from.type === "custom" && momentParts(from) ? momentToSerial(value) : null) : value;
+    if (typeof serial === "number") {
+      if (["number", "currency", "percent", "custom"].includes(to.type)) return serial;
+      if (to.type === "date" && Number.isInteger(serial)) return serialToDate(serial) ?? value;
+    }
+  }
+  return parseInput(toEditText(value, from), to);
 }
 
 function createColumn(type: ColumnType, base: ReturnType<typeof baseOf>): Column {
@@ -110,6 +122,8 @@ function createColumn(type: ColumnType, base: ReturnType<typeof baseOf>): Column
       return { ...base, type, currency: "BRL" };
     case "formula":
       return { ...base, type, formula: "" };
+    case "custom":
+      return { ...base, type, code: "General" };
     default:
       return { ...base, type };
   }

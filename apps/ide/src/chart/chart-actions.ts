@@ -1,4 +1,4 @@
-import { chartColor, isSameSheet, parseAddress, parseChartRange, printSheetPrefix, type Area, type Chart, type ChartSeries, type ChartType, type PreviewSheet, type WorkbookSpec } from "@xlsx-copilot/core";
+import { chartColor, isSameSheet, momentParts, parseAddress, parseChartRange, printSheetPrefix, type Area, type Chart, type ChartSeries, type ChartType, type PreviewSheet, type WorkbookSpec } from "@xlsx-copilot/core";
 import { mapChartRanges, nextChartId, suggestChartSource, type ChartChange } from "../document/charts.ts";
 import type { Command } from "../document/commands.ts";
 import { indexCells } from "../grid/cells.ts";
@@ -113,7 +113,7 @@ export function createChartActions({ spec, sheetIndex, sheets, selected, actions
     const { area: values } = parseChartRange(first.values)!;
     const isAcross = values.top === values.bottom && values.right > values.left;
     const cells = indexCells(sheets.find(({ name }) => isSameSheet(name, owner ?? sheetName)) ?? sheets[sheet]!);
-    const source = suggestChartSource(area, (position) => ({ value: cells.at(position)?.value ?? null, isDate: cells.at(position)?.format?.type === "date" }), current.type, { isExact: true, isAcross: !isAcross });
+    const source = suggestChartSource(area, (position) => ({ value: cells.at(position)?.value ?? null, isDate: momentParts(cells.at(position)?.format) !== null }), current.type, { isExact: true, isAcross: !isAcross });
     if (!source) return onError("Não dá para trocar as linhas pelas colunas com estes dados.");
     const prefix = owner === null ? "" : printSheetPrefix(owner);
     change({

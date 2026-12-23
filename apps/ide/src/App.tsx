@@ -26,7 +26,9 @@ import { useProject, type ImportReport, type Notice } from "./project/useProject
 import { createSheetActions, type Copied } from "./sheet-actions.ts";
 import { ContextMenu } from "./shell/ContextMenu.tsx";
 import { FindBar } from "./shell/FindBar.tsx";
+import { FormatPicker } from "./shell/FormatPicker.tsx";
 import { FormulaBar } from "./shell/FormulaBar.tsx";
+import type { Anchor } from "./shell/Menu.tsx";
 import { Ribbon } from "./shell/Ribbon.tsx";
 import { SheetTabs } from "./shell/SheetTabs.tsx";
 import { StatusBar, ZOOM } from "./shell/StatusBar.tsx";
@@ -53,6 +55,8 @@ export function App() {
   /** Cada aba lembra a própria seleção. */
   const [selections, setSelections] = useState<Record<number, Selection>>({});
   const [copied, setCopied] = useState<Copied | null>(null);
+  /** Onde o painel de formatos está aberto. */
+  const [formatAnchor, setFormatAnchor] = useState<Anchor | null>(null);
   /** Conta os documentos abertos, para cada um começar com a grade no topo, e não na rolagem do anterior. */
   const [opened, setOpened] = useState(0);
   /** O gráfico selecionado. Um novo precisa aparecer na tela. */
@@ -94,6 +98,10 @@ export function App() {
     [sheetIndex],
   );
   const focusGrid = useCallback(() => cellInput.current?.focus({ preventScroll: true }), []);
+  const closeFormats = useCallback(() => {
+    setFormatAnchor(null);
+    focusGrid();
+  }, [focusGrid]);
   const changeZoom = (next: number) => setZoom(Math.round(Math.min(Math.max(next, ZOOM.min), ZOOM.max) * 10) / 10);
 
   // As ações dependem do editor, e o editor grava por meio delas.
@@ -374,6 +382,8 @@ export function App() {
         return (actions.styleCells({ italic: !activeCell?.style?.italic }), true);
       case "u":
         return (actions.styleCells({ underline: !activeCell?.style?.underline }), true);
+      case "1":
+        return (setFormatAnchor({ x: Math.max(window.innerWidth / 2 - 190, 0), y: 160 }), true);
       case "5":
         return (actions.styleCells({ strike: activeCell?.style?.strike ? null : true }), true);
       case "d":
@@ -506,6 +516,7 @@ export function App() {
           onExport={() => void execute("export")}
           canExport={problems.length === 0}
           onEdit={editClipboard}
+          onFormat={(anchor) => editor.commit() && setFormatAnchor(anchor)}
           onFind={() => editor.commit() && setFindBar("find")}
           onReplace={() => editor.commit() && setFindBar("replace")}
           isPainting={painter !== null}
@@ -516,6 +527,14 @@ export function App() {
           onView={(change) => setView({ ...view, ...change })}
           onZoom={changeZoom}
         />
+        {formatAnchor && (
+          <FormatPicker
+            anchor={formatAnchor}
+            cell={actions.activeCell}
+            onApply={actions.formatCells}
+            onClose={closeFormats}
+          />
+        )}
         <FormulaBar
           address={oneCell ? formatAddress(active) : describeArea(area)}
           editing={editing !== null}

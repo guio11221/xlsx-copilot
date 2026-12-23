@@ -184,15 +184,12 @@ describe("células", () => {
 describe("formatos", () => {
   it.each<[string, string, FreeCell]>([
     ['"R$"\\ #,##0.00', "5", { value: 5, format: { type: "currency", currency: "BRL", decimals: 2 } }],
-    ['_-[$R$-416]\\ * #,##0.00_-;-[$R$-416]\\ * #,##0.00_-;_-[$R$-416]\\ * "-"??_-;_-@_-', "5", { value: 5, format: { type: "currency", currency: "BRL", decimals: 2 } }],
     ["#,##0 [$€-407]", "5", { value: 5, format: { type: "currency", currency: "EUR", decimals: 0 } }],
-    ["[$$-409]#,##0.00;[Red]-[$$-409]#,##0.00", "5", { value: 5, format: { type: "currency", currency: "USD", decimals: 2 } }],
+    ["[$$-409]#,##0.00;-[$$-409]#,##0.00", "5", { value: 5, format: { type: "currency", currency: "USD", decimals: 2 } }],
     ["0.0%", "0.5", { value: 0.5, format: { type: "percent", decimals: 1 } }],
     ["#,##0.000", "5", { value: 5, format: { type: "number", decimals: 3 } }],
     ["0", "2026", { value: 2026 }],
-    ["0", "2.6", { value: 2.6, format: { type: "number", decimals: 0 } }],
     ["[$-416]dd/mm/yyyy", "46379", { value: "2026-12-23", format: { type: "date" } }],
-    ["dd/mm/yyyy hh:mm", "46379", { value: "2026-12-23", format: { type: "date" } }],
     ["@", "5", { value: 5 }],
     ["General", "5", { value: 5 }],
   ])("%s de %s, sem perda", async (code, value, expected) => {
@@ -201,18 +198,34 @@ describe("formatos", () => {
     expect(losses).toEqual({});
   });
 
-  it.each<[string, string, FreeCell, string]>([
-    ["hh:mm", "0.5", { value: 0.5 }, "time"],
-    ["[h]:mm:ss", "1.5", { value: 1.5 }, "time"],
-    ["dd/mm/yyyy hh:mm", "46379.25", { value: 46379.25 }, "time"],
-    ["mmm/yy", "46379", { value: "2026-12-23", format: { type: "date" } }, "numberFormat"],
-    ['0.0 "kg"', "5", { value: 5, format: { type: "number", decimals: 1 } }, "numberFormat"],
-    ["00000\\-000", "1310100", { value: 1310100 }, "numberFormat"],
-    ["0.00E+00", "5", { value: 5 }, "numberFormat"],
-  ])("%s de %s avisa que mudou", async (code, value, expected, loss) => {
-    const { cells, losses } = await read({ sheets: [`<row r="1"><c r="A1" s="1"><v>${value}</v></c></row>`], styles: xfs(code) });
-    expect(cells.A1).toEqual(expected);
-    expect(losses).toEqual({ [loss]: 1 });
+  it.each<[string, string]>([
+    ["hh:mm", "0.5"],
+    ["[h]:mm:ss", "1.5"],
+    ["dd/mm/yyyy hh:mm", "46379.25"],
+    ["dd/mm/yyyy hh:mm", "46379"],
+    ["mmm/yy", "46379"],
+    ['0.0 "kg"', "5"],
+    ["00000\\-000", "1310100"],
+    ["0.00E+00", "5"],
+    ["0", "2.6"],
+    ["0.00", "5"],
+    ["#,##0;[Red]-#,##0", "5"],
+    ['_-[$R$-416]\\ * #,##0.00_-;-[$R$-416]\\ * #,##0.00_-;_-[$R$-416]\\ * "-"??_-;_-@_-', "5"],
+  ])("%s de %s continua com o próprio código", async (code, value) => {
+    const { cells, losses } = await read({ sheets: [`<row r="1"><c r="A1" s="1"><v>${value}</v></c><c r="B1" s="1"><f>A1</f><v>${value}</v></c></row>`], styles: xfs(code) });
+    const format = { type: "custom", code };
+    expect(cells).toEqual({ A1: { value: Number(value), format }, B1: { formula: "A1", format } });
+    expect(losses).toEqual({});
+  });
+
+  it("guarda a hora de uma data formatada sem ela", async () => {
+    const { cells } = await read({ sheets: ['<row r="1"><c r="A1" s="1"><v>46379.25</v></c></row>'], styles: xfs("dd/mm/yyyy") });
+    expect(cells.A1).toEqual({ value: 46379.25, format: { type: "custom", code: "dd/mm/yyyy" } });
+  });
+
+  it("avisa quando não entende o formato", async () => {
+    const { cells, losses } = await read({ sheets: ['<row r="1"><c r="A1" s="1"><v>5</v></c></row>'], styles: xfs("bbbb") });
+    expect([cells.A1, losses]).toEqual([{ value: 5 }, { numberFormat: 1 }]);
   });
 
   it("conta as datas a partir de 1904 quando o arquivo pede", async () => {

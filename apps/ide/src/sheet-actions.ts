@@ -1,7 +1,9 @@
 import {
+  changeDecimals as changeCodeDecimals,
   EXCEL,
   FUNCTIONS,
   isSameSheet,
+  momentParts,
   parseAddress,
   type Area,
   type CompiledCell,
@@ -116,7 +118,7 @@ export function createSheetActions(context: Context) {
     if (found.kind === "header") return column.header;
     // Mostra os endereços desta linha, como o Excel. Ao gravar, voltam a valer para a coluna.
     if (column.type === "formula") return `=${toPortuguese(compiled?.formula ?? column.formula)}`;
-    return toEditText(owner.rows[found.row]?.[column.key] ?? null, column.type);
+    return toEditText(owner.rows[found.row]?.[column.key] ?? null, column);
   };
 
   /** Grava o que foi digitado e, em uma fórmula nova, escolhe o formato do resultado. */
@@ -301,6 +303,10 @@ export function createSheetActions(context: Context) {
   const changeDecimals = (delta: 1 | -1) => {
     const current = activeCell?.format;
     if (current?.type === "date") return false;
+    if (current?.type === "custom") {
+      const code = changeCodeDecimals(current.code, delta);
+      return code !== null && formatCells({ type: "custom", code });
+    }
     const automatic = typeof activeCell?.value === "number" ? (/\.(\d+)$/.exec(String(activeCell.value))?.[1]?.length ?? 0) : 0;
     const decimals = (current && "decimals" in current ? current.decimals : undefined) ?? (current && current.type !== "number" ? 2 : automatic);
     return formatCells({ ...(current ? pickFormat(current) : { type: "number" }), decimals: Math.min(Math.max(decimals + delta, 0), 10) } as NumericFormat);
@@ -480,7 +486,7 @@ export function createSheetActions(context: Context) {
   };
   const sourceCellAt = (position: Position) => {
     const cell = cells.at(position);
-    return { value: cell?.value ?? null, isDate: cell?.format?.type === "date" };
+    return { value: cell?.value ?? null, isDate: momentParts(cell?.format) !== null };
   };
 
   // Navegação

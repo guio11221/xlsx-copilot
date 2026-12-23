@@ -1,4 +1,4 @@
-import type { CompiledCell } from "@xlsx-copilot/core";
+import { momentParts, totalFormat, type CompiledCell } from "@xlsx-copilot/core";
 import { useMemo } from "react";
 import { Icon } from "../icons/Icon.tsx";
 import { displayValue } from "../grid/display.ts";
@@ -63,5 +63,5 @@ function summarize(cells: readonly CompiledCell[]): [string, string][] {
   // O formato da primeira célula vale para o resultado, como no Excel. Somar datas não faz sentido.
   const { format } = numbers[0]!;
   const average: [string, string] = ["Média", displayValue(sum / numbers.length, format)];
-  return format?.type === "date" ? [average, count] : [average, count, ["Soma", displayValue(sum, format)]];
+  return momentParts(format)?.date ? [average, count] : [average, count, ["Soma", displayValue(sum, format && totalFormat(format))]];
 }

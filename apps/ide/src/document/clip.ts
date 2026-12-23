@@ -1,5 +1,5 @@
 import { adjustFormula, serialToDate, type Area, type CompiledCell, type FreeCell, type Position } from "@xlsx-copilot/core";
-import { toEditText } from "./input.ts";
+import { PLAIN, toEditText } from "./input.ts";
 
 /** Uma célula copiada, sem ligação com o lugar de onde veio. */
 export interface ClipCell {
@@ -26,7 +26,7 @@ export function toClip(compiled: CompiledCell | undefined): ClipCell {
   else if (plain !== null) cell.value = plain;
   if (format) cell.format = pickFormat(format);
   if (style) cell.style = style;
-  return { cell, text: toEditText(plain, format?.type ?? "number") };
+  return { cell, text: toEditText(plain, format ?? PLAIN) };
 }
 
 /** Só os campos do formato: em uma tabela, ele vem junto com o resto da coluna. */
@@ -37,6 +37,8 @@ export function pickFormat(format: NonNullable<FreeCell["format"]>): NonNullable
       return { type: "currency", currency: format.currency, ...decimals };
     case "date":
       return { type: "date" };
+    case "custom":
+      return { type: "custom", code: format.code };
     default:
       return { type: format.type, ...decimals };
   }

@@ -11,7 +11,11 @@ export type { CellRole, ChartData, CompiledCell, CompiledChart, CompiledChartSer
 export { isError, type CellError, type CellValue, type ErrorCode } from "./formula/values.ts";
 export { MAX_PROBLEMS, type ProblemCode } from "./problem-list.ts";
 export { columnLetter, formatAddress, formatRange, parseAddress, parseRange, type Area, type Position } from "./excel/address.ts";
-export { toNumberFormat } from "./excel/number-format.ts";
+export { INDEXED_COLORS } from "./excel/colors.ts";
+export { checkFormatCode, isPercent, momentParts, totalFormat, type MomentParts } from "./excel/format-code.ts";
+export { changeDecimals, formatFromPortuguese, formatToPortuguese, readPortugueseFormat } from "./excel/format-edit.ts";
+export { formatGeneral, formatValue, type FormattedValue } from "./excel/format-value.ts";
+export { showValue, toNumberFormat } from "./excel/number-format.ts";
 export { EXCEL } from "./excel/limits.ts";
 export { adjustFormula, mapReferences, qualifyFormula, renameSheetInFormula, type ReferenceChange } from "./formula/adjust.ts";
 export { walk, type CellReference, type Expression } from "./formula/ast.ts";
@@ -27,7 +31,7 @@ export { chartColor, inkOn } from "./compile/chart-colors.ts";
 export { MAX_MERGED_CELLS } from "./analysis/merges.ts";
 export { checkSheetName } from "./analysis/sheet-names.ts";
 export { checkValue } from "./analysis/values.ts";
-export { dateToSerial, serialToDate } from "./excel/dates.ts";
+export { dateToSerial, momentToSerial, serialToDate, serialToMoment } from "./excel/dates.ts";
 export { renameInFormula } from "./formula/rename.ts";
 export { isColumnKey, parseSpec, workbookJsonSchema } from "@xlsx-copilot/spec";
 export type {

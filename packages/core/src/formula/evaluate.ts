@@ -2,7 +2,7 @@ import { aggregate, combine, type AggregateItem } from "./aggregate.ts";
 import type { Expression } from "./ast.ts";
 import { aggregateIf, countBlank, countIf, type Condition } from "./conditional.ts";
 import { finite, round, toBoolean, toNumber, toText } from "./convert.ts";
-import { addMonths, addWorkdays, countWorkdays, createDate, dateDifference, datePart, endOfMonth, readHolidays, today, weekday } from "./date-functions.ts";
+import { addMonths, addWorkdays, countWorkdays, createDate, createTime, dateDifference, datePart, endOfMonth, now, readHolidays, timePart, today, weekday } from "./date-functions.ts";
 import type { FunctionName } from "./functions.ts";
 import { indexCell, lookupTable, matchPosition, xlookup } from "./lookup.ts";
 import { applyOperator } from "./operators.ts";
@@ -288,6 +288,14 @@ export function evaluate(
 
       case "TODAY":
         return today();
+      case "NOW":
+        return now();
+      case "TIME":
+        return withWholes(args, (hours, minutes, seconds) => createTime(hours!, minutes!, seconds!));
+      case "HOUR":
+      case "MINUTE":
+      case "SECOND":
+        return withNumbers(args, (moment) => timePart(({ HOUR: "hour", MINUTE: "minute", SECOND: "second" } as const)[name], moment!));
       case "DATE":
         return withWholes(args, (year, month, day) => createDate(year!, month!, day!));
       case "YEAR":

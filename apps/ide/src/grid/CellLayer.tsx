@@ -2,7 +2,7 @@ import { formatAddress, type Area, type CompiledCell } from "@xlsx-copilot/core"
 import { memo, type CSSProperties } from "react";
 import { intersects } from "../document/areas.ts";
 import type { SheetCells } from "./cells.ts";
-import { displayValue } from "./display.ts";
+import { displayCell } from "./display.ts";
 import { measureText } from "./measure.ts";
 import type { Metrics } from "./metrics.ts";
 import { fontFamilyOf, fontOf, fontSizeOf, isBold, isItalic, lineHeightOf, linesOf, PADDING, verticalAlignOf } from "./text.ts";
@@ -111,7 +111,8 @@ function Cell({ cell, metrics, cells, hasProblem, merge, gridlines }: CellProps)
 
   const lines = linesOf(cell, Math.round(width / zoom));
   // Sem a quebra de texto, o Excel mostra tudo em uma linha só.
-  let text = lines ? lines.join("\n") : displayValue(cell.value, cell.format).replace(/[\r\n]+/g, "");
+  const shown = displayCell(cell.value, cell.format);
+  let text = lines ? lines.join("\n") : shown.text.replace(/[\r\n]+/g, "");
   let extent = width;
   // Sobre células com cor própria, o texto avança sem esconder a cor.
   let hidesGridlines = true;
@@ -124,6 +125,11 @@ function Cell({ cell, metrics, cells, hasProblem, merge, gridlines }: CellProps)
         extent += cols.sizeOf(col);
         if (cells.at({ row: cell.row, col })?.style) hidesGridlines = false;
       }
+    } else if (shown.fill && needed < width) {
+      // O formato pede para encher a célula, como o R$ contábil, encostado na esquerda.
+      const { at, char } = shown.fill;
+      const times = Math.floor((width - needed) / Math.max(measureText(char, fontOf(cell, zoom)), 1));
+      text = text.slice(0, at) + char.repeat(times) + text.slice(at);
     }
   }
 
@@ -135,7 +141,8 @@ function Cell({ cell, metrics, cells, hasProblem, merge, gridlines }: CellProps)
     fontSize: size,
     lineHeight: `${lines ? lineHeightOf(fontSizeOf(cell)) * zoom : Math.min(height - 1, Math.round(size * 1.32))}px`,
     ...(style?.font && { fontFamily: fontFamilyOf(style) }),
-    ...(style?.color && { color: style.color }),
+    // Como no Excel, a cor do formato vale mais que a da letra.
+    ...((shown.color ?? style?.color) && { color: shown.color ?? style?.color }),
     ...(style?.fill && { backgroundColor: style.fill }),
   };
   const classes = ["cell", cell.role, align, `v-${verticalAlignOf(cell)}`];

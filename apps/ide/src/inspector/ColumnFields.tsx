@@ -1,4 +1,4 @@
-import { fromPortuguese, isColumnKey, toPortuguese, type ColumnType, type NumericFormat, type TableBlock } from "@xlsx-copilot/core";
+import { formatToPortuguese, fromPortuguese, isColumnKey, readPortugueseFormat, toPortuguese, type ColumnType, type NumericFormat, type TableBlock } from "@xlsx-copilot/core";
 import { useRef, useState } from "react";
 import type { Command } from "../document/commands.ts";
 import { DraftField, Field, TextField, useMergeKey } from "./fields.tsx";
@@ -9,6 +9,7 @@ const TYPES: Record<ColumnType, string> = {
   currency: "Moeda",
   percent: "Porcentagem",
   date: "Data",
+  custom: "Personalizado",
   boolean: "Verdadeiro ou falso",
   formula: "Fórmula",
 };
@@ -18,6 +19,7 @@ const FORMATS: Record<NumericFormat["type"], string> = {
   currency: TYPES.currency,
   percent: TYPES.percent,
   date: TYPES.date,
+  custom: TYPES.custom,
 };
 
 const CURRENCIES = { BRL: "Real (R$)", USD: "Dólar ($)", EUR: "Euro (€)" } as const;
@@ -107,12 +109,24 @@ function isNumeric<T extends { type: string }>(column: T): column is T & Numeric
 
 function createFormat(type: string): NumericFormat | null {
   if (type === "currency") return { type, currency: "BRL" };
+  if (type === "custom") return { type, code: "General" };
   if (type === "number" || type === "percent" || type === "date") return { type };
   return null;
 }
 
 function FormatFields({ format, onChange }: { format: NumericFormat; onChange: (format: NumericFormat) => void }) {
   if (format.type === "date") return null;
+  if (format.type === "custom") {
+    const errorOf = (text: string) => {
+      const read = readPortugueseFormat(text);
+      return "error" in read ? read.error : undefined;
+    };
+    const commit = (text: string) => {
+      const read = readPortugueseFormat(text);
+      if ("code" in read) onChange({ type: "custom", code: read.code });
+    };
+    return <DraftField label="Código do formato" value={formatToPortuguese(format.code)} validate={errorOf} onCommit={commit} />;
+  }
   // Remonta só com os campos do formato: `format` pode ser a coluna inteira.
   const build = (decimals: number | undefined, currency = format.type === "currency" ? format.currency : "BRL"): NumericFormat => {
     const places = decimals === undefined ? {} : { decimals };
