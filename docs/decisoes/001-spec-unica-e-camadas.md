@@ -1,20 +1,23 @@
-# 001. Uma spec única e dependências em um só sentido
+# 001. Um documento só para o aplicativo e a API
 
-**Decisão.** A IDE e a API produzem o mesmo documento, o WorkbookSpec, e chamam
-a mesma função, `compileWorkbook`. O código é TypeScript em todas as partes.
+O aplicativo e a API produzem o mesmo documento, o WorkbookSpec, e chamam a mesma função,
+`compileWorkbook`. Com dois caminhos de geração, mais cedo ou mais tarde um aceitaria o
+que o outro recusa.
+
+O código foi dividido em pacotes, cada um com um limite claro:
 
 | Pacote | Faz | Não pode |
 |---|---|---|
 | `spec` | Define e confere a forma do documento | Ter regra de negócio |
-| `core` | Valida o significado, calcula e transforma em células | Conhecer HTTP, tela ou o arquivo xlsx |
+| `core` | Confere o significado, calcula e transforma em células | Conhecer HTTP, tela ou o arquivo xlsx |
 | `writer` | Grava as células em xlsx | Validar ou decidir regras |
-| `reader` | Traduz um xlsx existente para o documento | Acessar o disco ou calcular |
-| `zip` | Grava e lê o arquivo que embrulha o xlsx, para `writer` e `reader` | Conhecer planilhas |
+| `reader` | Traduz arquivos existentes para o documento | Acessar o disco |
+| `converter` | Lê, calcula e grava, com o relatório | Ter regra própria de algum formato |
+| `zip` | Grava e lê o ZIP que embrulha o xlsx | Conhecer planilhas |
 
-O sentido é `apps → writer e reader → core → spec`, garantido pelo `eslint.config.js`.
+As dependências vão em um sentido só, `apps → converter → writer e reader → core → spec`. O npm
+deixaria qualquer pacote importar qualquer outro, então quem garante isso é o
+`eslint.config.js`.
 
-**Por quê.** Com dois caminhos de geração, a IDE e a API acabariam aceitando
-documentos diferentes.
-
-**Consequências.** Os pacotes rodam também no navegador, então não podem usar
-módulos do Node. Eles são consumidos direto do `.ts`, sem etapa de build.
+Os pacotes rodam também na tela do aplicativo e por isso não podem usar módulos do Node.
+São consumidos direto do `.ts`, sem build.

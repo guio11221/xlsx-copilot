@@ -1,17 +1,18 @@
-# 002. A planilha é montada em blocos
+# 002. Blocos
 
-Ampliada pela decisão 008, que acrescentou células livres ao lado dos blocos.
+Uma aba é montada com blocos (`text`, `table` e `summary`) em vez de células soltas. Cada
+um tem posição fixa (`at`) ou fica abaixo de outro (`below`).
 
-**Decisão.** Uma aba é uma lista de blocos (`text`, `table`, `summary`), e não
-de células soltas. Cada bloco tem posição fixa (`at`) ou relativa (`below`).
+O motivo é a API. As fórmulas de uma tabela citam colunas pelo nome, como
+`{qtd} * {preco}`, e assim um sistema pode trocar as 10 linhas de um modelo por 10 mil sem
+recalcular nenhum endereço. Os totais descem junto.
 
-**Por quê.** Fórmulas citam colunas pelo nome, como `{qtd} * {preco}`. Assim, a
-API troca as linhas de um modelo e as fórmulas e os totais acompanham.
+Em troca, uma fórmula de tabela só enxerga a própria linha. Contas sobre a coluna inteira
+são feitas com `summary` ou em uma célula livre.
 
-**Consequências.**
+Dois detalhes do `summary`: o valor sai alinhado à coluna que ele resume, com o rótulo na
+primeira coluna da tabela, e `count` conta células preenchidas de qualquer tipo (é o
+`COUNTA`, e não o `COUNT`).
 
-- Uma fórmula de tabela só enxerga a própria linha. Contas sobre a coluna inteira são
-  feitas com `summary` ou em uma célula livre.
-- Um resumo com `below` alinha o valor à coluna que resume e o rótulo à primeira
-  coluna da tabela.
-- `count` conta células preenchidas de qualquer tipo (`COUNTA`).
+Só com blocos o aplicativo ficou incômodo de usar, e a [decisão 008](008-celulas-livres.md)
+acrescentou as células livres.

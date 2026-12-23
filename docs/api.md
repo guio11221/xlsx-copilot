@@ -1,7 +1,7 @@
 # API
 
-Inicie com `npm run api`. Por padrão, ela atende em `http://127.0.0.1:3000`, só
-neste computador e sem chave.
+Inicie com `npm run api`. Sem configuração, ela atende em `http://127.0.0.1:3000`, só para
+programas deste computador e sem chave. Para abrir na rede, veja [Configuração](#configuração).
 
 | Rota | Faz |
 |---|---|
@@ -13,8 +13,10 @@ neste computador e sem chave.
 | `GET /v1/schema` | Devolve o formato do documento em JSON Schema |
 | `GET /health` | Diz se o servidor está no ar. Não pede chave |
 
-Em `/v1/workbooks`, o corpo é o WorkbookSpec em JSON, o mesmo formato do projeto salvo pelo
-aplicativo. O nome do arquivo pode ser informado em `?filename=`.
+## Gerar uma planilha
+
+O corpo é o [documento](documento.md) em JSON, igual ao projeto salvo pelo aplicativo. O
+nome do arquivo devolvido pode ir em `?filename=`.
 
 ```sh
 curl http://127.0.0.1:3000/v1/workbooks?filename=vendas \
@@ -41,12 +43,14 @@ O cabeçalho `X-Conversion-Differences` resume o que mudou (`chart=1, comment=3`
 }
 ```
 
-O `document` de `/v1/convert/document` pode ser alterado e enviado a `/v1/workbooks`.
+Para mexer na planilha antes de gerar o `.xlsx`, peça `/v1/convert/document`, altere o
+`document` da resposta e envie-o a `/v1/workbooks`.
 
 ## Usar um modelo do aplicativo
 
-Monte a planilha no aplicativo, salve, e troque só as linhas antes de enviar. As
-fórmulas, os totais e as posições se ajustam.
+Monte a planilha no aplicativo e salve o projeto. No seu sistema, troque só as linhas da
+tabela antes de enviar: as fórmulas, os totais e o que vem embaixo se ajustam à
+quantidade nova.
 
 ```js
 import { readFile, writeFile } from "node:fs/promises";
@@ -64,93 +68,10 @@ if (!response.ok) throw new Error(JSON.stringify(await response.json()));
 await writeFile("vendas.xlsx", new Uint8Array(await response.arrayBuffer()));
 ```
 
-## Células livres e aparência
-
-Fora das tabelas, `cells` grava em qualquer célula, e `columnWidths` define a
-largura das colunas. As fórmulas usam nomes de função em inglês e vírgula entre
-os argumentos, e podem ler outras abas: `Taxas!B1` ou `'Taxas de maio'!B1`.
-A lista de funções aceitas está em `packages/core/src/formula/functions.ts`.
-Escreva `XLOOKUP`, sem o prefixo `_xlfn.`, que é acrescentado ao gravar.
-Só em `TEXT` o formato é escrito em português, como em `TEXT(A1,"dd/mm/aaaa")`, porque
-o Excel o lê no idioma de quem abre o arquivo.
-
-```json
-{
-  "name": "Resumo",
-  "blocks": [],
-  "cells": {
-    "A1": { "value": "Janeiro", "style": { "bold": true, "fill": "#DDEBF7" } },
-    "B1": { "value": 1200, "format": { "type": "currency", "currency": "BRL" } },
-    "B2": { "formula": "IF(B1>1000,B1*0.1,0)" }
-  },
-  "columnWidths": { "A": 24 }
-}
-```
-
-A aba também aceita:
-
-| Campo | Exemplo | O que faz |
-|---|---|---|
-| `merges` | `["A1:D1"]` | Mescla cada área. O conteúdo fica na primeira célula; nas outras, é um erro |
-| `frozen` | `{ "rows": 1, "cols": 0 }` | Mantém as primeiras linhas e colunas paradas ao rolar |
-| `rowHeights` | `{ "1": 30 }` | Altura das linhas, em pontos. Sem ela, acompanha o conteúdo |
-| `charts` | veja abaixo | Gráficos do Excel, que continuam editáveis nele |
-
-O campo `style` de uma célula ou coluna aceita `bold`, `italic`, `underline`,
-`strike`, `font`, `fontSize`, `color`, `fill`, `align` (`left`, `center`,
-`right`), `verticalAlign` (`top`, `middle`, `bottom`), `wrap` e `borders`. A
-letra de `font` precisa existir no computador de quem abrir o arquivo.
-
-Para quebrar um texto em várias linhas, use `"style": { "wrap": true }`. Tabelas
-não podem ter células mescladas. As células de uma área mesclada contam no
-limite de células do documento.
-
-### Formatos
-
-`format`, em uma célula ou coluna de fórmula, e o tipo de uma coluna aceitam `number`,
-`currency`, `percent`, `date` e `custom`. O último leva um código de formato do Excel:
-
-```json
-"D1": { "value": "08:30", "format": { "type": "custom", "code": "hh:mm" } },
-"D2": { "formula": "SUM(D3:D9)", "format": { "type": "custom", "code": "[h]:mm" } },
-"D3": { "value": 12.5, "format": { "type": "custom", "code": "#,##0.0\" kg\";[Red]-#,##0.0\" kg\"" } }
-```
-
-- O código é sempre escrito em inglês, com `yyyy` e `0.00`. O Excel mostra no idioma de quem abre.
-- Com um código de data ou hora, o valor pode ser `14:30`, `14:30:15`, `2026-12-23` ou
-  `2026-12-23T14:30`, ou um número em dias: 0,5 é meio-dia. Use `[h]` para totais que passam de 24 horas.
-- Um código que o Excel recusaria volta como `FORMAT_INVALID`.
-
-### Gráficos
-
-```json
-"charts": [
-  {
-    "id": "vendas", "type": "column", "at": "E2", "title": "Vendas por mês",
-    "categories": "A2:A13",
-    "series": [
-      { "nameFrom": "B1", "values": "B2:B13" },
-      { "name": "Meta", "values": "Metas!B2:B13", "color": "#F47230" }
-    ]
-  }
-]
-```
-
-- `type`: `column`, `bar`, `line`, `area`, `pie`, `doughnut` ou `scatter`. Pizza e
-  rosca usam só a primeira série. Em `scatter`, `categories` são os valores de X.
-- Um intervalo é uma linha só ou uma coluna só, sem `$`. Sem o nome da aba, vale a
-  aba do gráfico.
-- `at` é a célula do canto. `width` e `height` são em pixels, com padrão de 480 por 288.
-- Opcionais: `stack` (`normal`, `percent`), `legend` (`top`, `right`, `bottom`,
-  `left`, `none`), `labels`, `categoryTitle`, `valueTitle` e `firstAtBottom`.
-- São até 200 gráficos por aba, 32 mil pontos por série e 200 mil por documento.
-
-`GET /v1/schema` lista todos os formatos e estilos aceitos.
-
 ## Erros
 
-Todas as falhas têm o formato `{ "error": { "code", "message" } }`. Use o `code`
-nos programas; a mensagem pode mudar.
+Uma falha vem como `{ "error": { "code", "message" } }`. Programe com base no `code`,
+porque o texto da mensagem pode mudar de uma versão para outra.
 
 | Status | `code` | Quando |
 |---|---|---|
@@ -166,7 +87,7 @@ nos programas; a mensagem pode mudar.
 
 ## Configuração
 
-Por variáveis de ambiente:
+A API lê estas variáveis de ambiente:
 
 | Variável | Padrão | O que é |
 |---|---|---|
@@ -178,3 +99,6 @@ Por variáveis de ambiente:
 | `TIMEOUT_SECONDS` | `30` | Tempo por pedido, contando a fila |
 | `WORKERS` | `2` | Gerações simultâneas. Cada uma pode usar 1 GB de memória |
 | `MAX_QUEUE` | `20` | Pedidos em espera |
+
+Não há HTTPS nem limite de pedidos por cliente. Para atender pela internet, coloque um
+proxy na frente, como Caddy ou nginx.

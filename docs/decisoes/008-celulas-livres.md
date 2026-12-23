@@ -1,52 +1,44 @@
-# 008. Células livres ao lado dos blocos
+# 008. Células livres
 
-**Decisão.** Além dos blocos, uma aba tem células livres (`cells`), larguras de
-coluna (`columnWidths`) e aparência (`style`). O aplicativo passa a funcionar
-como o Excel: digita-se em qualquer célula.
+Além dos blocos, uma aba tem células livres (`cells`), larguras de coluna e aparência
+(`style`). Digita-se em qualquer lugar, como no Excel.
 
-**Por quê.** Só com blocos, qualquer conta fora de uma tabela exigia um painel.
-Quem conhece o Excel espera clicar e digitar. As tabelas continuam porque são
-elas que permitem à API trocar as linhas de um modelo.
+Na primeira versão, só com blocos, qualquer conta fora de uma tabela exigia abrir um
+painel. As tabelas continuam porque é por elas que a API troca as linhas de um modelo.
 
-## O documento
+## No documento
 
-- Uma célula livre tem `value` ou `formula`, e pode ter `format` e `style`.
-- **Uma célula só com `style` pode ficar sobre um bloco.** É assim que se pinta
-  uma célula de uma tabela. Com conteúdo, a sobreposição é um erro.
-- O estilo aplicado a uma coluna inteira de tabela fica na coluna (`style`), e
-  vale para as linhas que ainda vão chegar.
-- Em `cells`, as fórmulas usam endereços (`SUM(A1:A10)`). Nas tabelas, usam nomes
-  de coluna (`{qtd} * {preco}`). O arquivo guarda os nomes das funções em inglês,
-  e o aplicativo os mostra em português.
+Uma célula livre tem `value` ou `formula`, e pode ter `format` e `style`. Se tiver só
+`style`, pode ficar em cima de um bloco, e é assim que se pinta uma célula de tabela. Com
+conteúdo, a sobreposição é um erro. O estilo aplicado a uma coluna inteira fica na coluna,
+para valer nas linhas que ainda vão chegar.
+
+Em `cells`, as fórmulas usam endereços (`SUM(A1:A10)`); nas tabelas, nomes de coluna
+(`{qtd} * {preco}`).
 
 ## Outras abas
 
-- `Taxas!B1` lê outra aba. A árvore da fórmula guarda o nome em `sheet`; sem ele,
-  o endereço é da própria aba.
-- A ordem de cálculo é uma só para o documento inteiro, porque uma aba pode
-  depender de outra que depende dela em outra célula.
-- Toda mudança de lugar em uma aba (inserir, excluir, recortar, tabela que
-  cresce) é repassada às fórmulas das outras. Renomear troca o nome nelas;
-  excluir a aba as deixa com `#REF!`.
-- Por isso o aplicativo recusa dois nomes iguais: não daria mais para saber de
-  qual aba uma fórmula fala.
+`Taxas!B1` lê outra aba. A ordem de cálculo é uma só para o documento inteiro, porque uma
+aba pode depender de outra que depende dela em outra célula.
 
-## A edição
+Inserir, excluir ou mover células em uma aba corrige as fórmulas das outras. Renomear a
+aba troca o nome nelas, e excluí-la deixa `#REF!`. É também por isso que dois nomes iguais
+são recusados.
 
-`document/sheet-editor.ts` esconde se uma célula é livre ou de uma tabela:
+## Na edição
 
-- Digitar logo abaixo de uma tabela cria uma linha; ao lado dos títulos, cria
-  uma coluna. Um texto como "Total" e fórmulas ficam fora.
-- Uma fórmula digitada em uma tabela vale para a coluna toda.
-- O primeiro valor de uma coluna de texto vazia define o tipo dela.
-- Inserir, excluir, mover e copiar ajustam as fórmulas das células livres.
-- **O que não dá para fazer lança `EditError`**, com a explicação mostrada ao
-  usuário, e nada muda pela metade.
+`document/sheet-editor.ts` esconde do resto do programa se uma célula é livre ou de uma
+tabela. O que não dá para fazer lança `EditError`, com a explicação mostrada ao usuário, e
+nada muda pela metade.
 
-## Limites conhecidos
+Digitar logo abaixo de uma tabela cria uma linha, e ao lado dos títulos, uma coluna. Textos
+como "Total" e fórmulas ficam fora, porque quem os digita ali quer um total. O primeiro
+valor de uma coluna de texto vazia define o tipo dela.
 
-- Uma fórmula não aceita digitar colunas inteiras (`A:A`).
-- Só as células livres leem outras abas. Uma coluna de tabela usa apenas as
-  colunas da própria tabela.
-- Com zoom acima de 125%, as últimas linhas da planilha (perto de 900 mil) não
-  aparecem, porque o Chromium limita a altura de um elemento.
+## Limites
+
+- Não dá para digitar colunas inteiras em uma fórmula (`A:A`).
+- Uma coluna de tabela só usa colunas da própria tabela. Para ler outra aba, a fórmula
+  precisa estar em uma célula livre.
+- Com zoom acima de 125%, as linhas depois da 900 mil, mais ou menos, não aparecem. O
+  Chromium limita a altura de um elemento.
