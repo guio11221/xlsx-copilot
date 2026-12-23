@@ -1,0 +1,106 @@
+# API
+
+Inicie com `npm run api`. Por padrão, ela atende em `http://127.0.0.1:3000`, só
+neste computador e sem chave.
+
+| Rota | Faz |
+|---|---|
+| `POST /v1/workbooks` | Recebe o documento e devolve o `.xlsx` |
+| `POST /v1/workbooks/validate` | Devolve `{ valid, problems, truncated }` |
+| `GET /v1/schema` | Devolve o formato do documento em JSON Schema |
+| `GET /health` | Diz se o servidor está no ar. Não pede chave |
+
+O corpo é o WorkbookSpec em JSON, o mesmo formato do projeto salvo pelo
+aplicativo. O nome do arquivo pode ser informado em `?filename=`.
+
+```sh
+curl http://127.0.0.1:3000/v1/workbooks?filename=vendas \
+  -H "Content-Type: application/json" --data-binary @exemplos/vendas.json -o vendas.xlsx
+```
+
+## Usar um modelo do aplicativo
+
+Monte a planilha no aplicativo, salve, e troque só as linhas antes de enviar. As
+fórmulas, os totais e as posições se ajustam.
+
+```js
+import { readFile, writeFile } from "node:fs/promises";
+
+const model = JSON.parse(await readFile("exemplos/vendas.json", "utf8"));
+const table = model.sheets[0].blocks.find((block) => block.id === "vendas");
+table.rows = [{ codigo: "001", produto: "Lápis", data: "2026-12-23", qtd: 100, preco: 1.5 }];
+
+const response = await fetch("http://127.0.0.1:3000/v1/workbooks", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(model),
+});
+if (!response.ok) throw new Error(JSON.stringify(await response.json()));
+await writeFile("vendas.xlsx", new Uint8Array(await response.arrayBuffer()));
+```
+
+## Células livres e aparência
+
+Fora das tabelas, `cells` grava em qualquer célula, e `columnWidths` define a
+largura das colunas. As fórmulas usam nomes de função em inglês e vírgula entre
+os argumentos, e podem ler outras abas: `Taxas!B1` ou `'Taxas de maio'!B1`.
+A lista de funções aceitas está em `packages/core/src/formula/functions.ts`.
+Escreva `XLOOKUP`, sem o prefixo `_xlfn.`, que é acrescentado ao gravar.
+
+```json
+{
+  "name": "Resumo",
+  "blocks": [],
+  "cells": {
+    "A1": { "value": "Janeiro", "style": { "bold": true, "fill": "#DDEBF7" } },
+    "B1": { "value": 1200, "format": { "type": "currency", "currency": "BRL" } },
+    "B2": { "formula": "IF(B1>1000,B1*0.1,0)" }
+  },
+  "columnWidths": { "A": 24 }
+}
+```
+
+A aba também aceita:
+
+| Campo | Exemplo | O que faz |
+|---|---|---|
+| `merges` | `["A1:D1"]` | Mescla cada área. O conteúdo fica na primeira célula; nas outras, é um erro |
+| `frozen` | `{ "rows": 1, "cols": 0 }` | Mantém as primeiras linhas e colunas paradas ao rolar |
+| `rowHeights` | `{ "1": 30 }` | Altura das linhas, em pontos. Sem ela, acompanha o conteúdo |
+
+Para quebrar um texto em várias linhas, use `"style": { "wrap": true }`. Tabelas
+não podem ter células mescladas. As células de uma área mesclada contam no
+limite de células do documento.
+
+`GET /v1/schema` lista todos os formatos e estilos aceitos.
+
+## Erros
+
+Todas as falhas têm o formato `{ "error": { "code", "message" } }`. Use o `code`
+nos programas; a mensagem pode mudar.
+
+| Status | `code` | Quando |
+|---|---|---|
+| 400, 415 | `INVALID_REQUEST` | O corpo não é JSON |
+| 401 | `UNAUTHORIZED` | Faltou a chave, ou ela está errada |
+| 404 | `NOT_FOUND` | O endereço não existe |
+| 413 | `TOO_LARGE` | Corpo grande demais ou memória esgotada |
+| 422 | `INVALID_DOCUMENT` | O documento tem problemas, listados em `problems` |
+| 503 | `BUSY` | Fila cheia. Tente de novo após `Retry-After` segundos |
+| 503 | `TIMEOUT` | A geração demorou demais |
+| 500 | `INTERNAL` | Defeito da API. O detalhe fica no log do servidor |
+
+## Configuração
+
+Por variáveis de ambiente:
+
+| Variável | Padrão | O que é |
+|---|---|---|
+| `HOST` | `127.0.0.1` | Endereço de rede. Outro valor exige `API_KEY` |
+| `PORT` | `3000` | Porta |
+| `API_KEY` | nenhuma | Chave exigida em `Authorization: Bearer <chave>`, com 16 caracteres ou mais |
+| `MAX_CELLS` | `200000` | Células por documento |
+| `MAX_BODY_MB` | `10` | Tamanho do corpo |
+| `TIMEOUT_SECONDS` | `30` | Tempo por pedido, contando a fila |
+| `WORKERS` | `2` | Gerações simultâneas. Cada uma pode usar 1 GB de memória |
+| `MAX_QUEUE` | `20` | Pedidos em espera |

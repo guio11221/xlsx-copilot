@@ -1,0 +1,28 @@
+{
+  "name": "@xlsx-copilot/ide",
+  "version": "0.6.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "dev": "node scripts/dev.ts",
+    "build": "node scripts/build.ts",
+    "start": "npm run build && electron .",
+    "installer": "npm run build && electron-builder --config electron-builder.config.js --win"
+  },
+  "devDependencies": {
+    "@fluentui/react-icons": "^2.0.348",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "@xlsx-copilot/core": "*",
+    "@xlsx-copilot/reader": "*",
+    "@xlsx-copilot/writer": "*",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.5"
+  },
+  "description": "Editor de planilhas"
+}

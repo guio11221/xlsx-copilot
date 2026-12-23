@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "sheets": [
+    {
+      "name": "Vendas",
+      "blocks": [
+        { "id": "titulo", "type": "text", "at": "A1", "text": "Vendas de dezembro" },
+        { "id": "vendas", "type": "table", "at": "A3",
+          "columns": [
+            { "key": "codigo", "header": "Código", "type": "text" },
+            { "key": "produto", "header": "Produto", "type": "text" },
+            { "key": "data", "header": "Data", "type": "date" },
+            { "key": "qtd", "header": "Qtd", "type": "number" },
+            { "key": "preco", "header": "Preço", "type": "currency", "currency": "BRL" },
+            { "key": "desconto", "header": "Desconto", "type": "percent", "decimals": 1 },
+            { "key": "total", "header": "Total", "type": "formula",
+              "formula": "ROUND({qtd} * {preco} * (1 - {desconto}), 2)",
+              "format": { "type": "currency", "currency": "BRL" } },
+            { "key": "faixa", "header": "Faixa", "type": "formula", "formula": "IF({total} >= 100, \"Alta\", \"Normal\")" }
+          ],
+          "rows": [
+            { "codigo": "00123", "produto": "Caneta", "data": "2026-12-01", "qtd": 10, "preco": 2.5 },
+            { "codigo": "00124", "produto": "Caderno", "data": "2026-12-05", "qtd": 12, "preco": 18.9, "desconto": 0.1 },
+            { "codigo": "00125", "produto": "Mochila", "data": "2026-12-12", "qtd": 3, "preco": 149.9, "desconto": 0.075 }
+          ]
+        },
+        { "id": "soma", "type": "summary", "below": "vendas", "column": "total", "fn": "sum", "label": "Total" },
+        { "id": "media", "type": "summary", "below": "soma", "table": "vendas", "column": "total", "fn": "average", "label": "Média" },
+        { "id": "obs", "type": "text", "below": "media", "gap": 1, "style": "note", "text": "Valores já com desconto." }
+      ]
+    }
+  ]
+}

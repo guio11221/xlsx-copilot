@@ -1,0 +1,31 @@
+{
+  "name": "xlsx-copilot",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "lint": "eslint packages apps scripts",
+    "typecheck": "tsc && tsc -p apps/ide",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "ide": "npm run dev -w @xlsx-copilot/ide",
+    "start": "npm run start -w @xlsx-copilot/ide",
+    "instalador": "npm run installer -w @xlsx-copilot/ide",
+    "api": "npm start -w @xlsx-copilot/api",
+    "gerar": "node scripts/gerar.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "typescript": "~6.0",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  }
+}
