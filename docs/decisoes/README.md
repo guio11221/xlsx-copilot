@@ -10,6 +10,7 @@ O documento e o motor:
 - [008. Células livres](008-celulas-livres.md)
 - [003. Fórmulas](003-formulas.md)
 - [016. Formatos de número e horas](016-formatos.md)
+- [017. Filtro e linhas ocultas](017-filtro.md)
 - [013. Conferência do documento](013-validador-proprio.md)
 
 Arquivos:

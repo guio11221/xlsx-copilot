@@ -40,6 +40,11 @@ export function isSpreadsheet(path: string): boolean {
   return (READABLE_EXTENSIONS as readonly string[]).includes(extname(path).slice(1).toLowerCase());
 }
 
+/** Diz se o aplicativo sabe abrir o arquivo, como planilha ou como projeto. */
+export function isOpenable(path: string): boolean {
+  return isSpreadsheet(path) || extname(path).toLowerCase() === ".json";
+}
+
 /**
  * Lê os bytes de uma planilha. Quem a interpreta é a tela, que roda isolada:
  * um arquivo malicioso que explorasse a leitura não alcançaria o disco.

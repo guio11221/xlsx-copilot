@@ -10,9 +10,26 @@ export function compareValues(a: CellValue, b: CellValue, descending: boolean): 
   return descending ? -order : order;
 }
 
-/** A posição original de cada linha, na nova ordem. Linhas iguais não trocam de lugar entre si. */
-export function sortOrder(rows: readonly Row[], column: number, descending: boolean): number[] {
-  return rows.map((_, index) => index).sort((a, b) => compareValues(rows[a]![column] ?? null, rows[b]![column] ?? null, descending));
+/** Uma coluna pela qual classificar, contada a partir de zero. */
+export interface SortKey {
+  column: number;
+  descending: boolean;
+}
+
+/**
+ * A posição original de cada linha, na nova ordem. Cada critério só decide entre
+ * as linhas que os anteriores deixaram iguais, e as iguais em todos não trocam de lugar.
+ */
+export function sortOrder(rows: readonly Row[], keys: readonly SortKey[]): number[] {
+  return rows
+    .map((_, index) => index)
+    .sort((a, b) => {
+      for (const { column, descending } of keys) {
+        const order = compareValues(rows[a]![column] ?? null, rows[b]![column] ?? null, descending);
+        if (order !== 0) return order;
+      }
+      return 0;
+    });
 }
 
 /** Separa a primeira linha de cada conteúdo das que o repetem. Como no Excel, maiúsculas não contam. */

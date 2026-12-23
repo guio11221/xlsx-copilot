@@ -26,6 +26,7 @@ const LETTER_S = "M13.4 5c-.8-1.1-2-1.6-3.4-1.6-2 0-3.3 1-3.3 2.5 0 3.5 7 1.8 7 
 
 const at12 = {
   chevronDownSmall: <path d="M3 4.5l3 3 3-3" />,
+  filterSmall: <path className="ink" d="M1.5 2.5h9l-3.5 4v4l-2-1v-3z" />,
 };
 
 const at16 = {
@@ -240,6 +241,30 @@ const at20 = {
       <path className="mark bold" d="M2 16.5h15" />
     </>
   ),
+  borderInner: (
+    <>
+      <path className="faint" d="M2 2.5h15M2 16.5h15M2.5 4v12M16.5 4v12" />
+      <path className="mark" d="M2 9.5h15M9.5 2v15" />
+    </>
+  ),
+  borderTop: (
+    <>
+      <path className="faint" d="M2 16.5h15M2 9.5h15M2.5 4v12M9.5 4v12M16.5 4v12" />
+      <path className="mark bold" d="M2 2.5h15" />
+    </>
+  ),
+  borderLeft: (
+    <>
+      <path className="faint" d="M4 2.5h13M4 9.5h13M4 16.5h13M9.5 4v12M16.5 4v12" />
+      <path className="mark bold" d="M2.5 2v15" />
+    </>
+  ),
+  borderRight: (
+    <>
+      <path className="faint" d="M2 2.5h13M2 9.5h13M2 16.5h13M2.5 4v12M9.5 4v12" />
+      <path className="mark bold" d="M16.5 2v15" />
+    </>
+  ),
   borderNone: <path className="faint" d="M2 2.5h15M2 9.5h15M2 16.5h15M2.5 4v12M9.5 4v12M16.5 4v12" />,
 
   // Alinhamento
@@ -329,6 +354,204 @@ const at20 = {
     </>
   ),
   sum: <path className="bold" d="M15 6.5v-3h-10.5l6 6.5-6 6.5h10.5v-3" />,
+
+  // Colagem e preenchimento
+  pasteValues: (
+    <>
+      <path d="M6.5 3.5h-3v14h13v-14h-3M6.5 2.5h7v3h-7z" />
+      <path className="mark" d="M6 9.5l1.5-1v6M10.5 9.5c.3-.7.8-1 1.5-1 1 0 1.6.6 1.6 1.5 0 1.5-3.1 2.7-3.1 4.5h3.5" />
+    </>
+  ),
+  pasteFormulas: (
+    <>
+      <path d="M6.5 3.5h-3v14h13v-14h-3M6.5 2.5h7v3h-7z" />
+      <path className="mark" d="M9.5 8.5c-1.3-.3-1.8.3-2 1.5l-.8 5M6 11.5h3M10.5 11.5l3.5 4M14 11.5l-3.5 4" />
+    </>
+  ),
+  pasteLooks: (
+    <>
+      <path d="M6.5 3.5h-3v14h13v-14h-3M6.5 2.5h7v3h-7z" />
+      <path className="soft" d="M6.5 8.5h7v3h-7z" />
+      <path className="mark" d="M10 11.5v4" />
+    </>
+  ),
+  transpose: (
+    <>
+      <path className="soft" d="M2.5 7.5h4v10h-4z" />
+      <path d="M7.5 2.5h10v4h-10z" />
+      <path className="mark" d="M10 15.5c3 0 4.5-1.5 4.5-5M12 13l2.5-3 2.5 3" />
+    </>
+  ),
+  fillDown: (
+    <>
+      <path className="solid" d="M5 2h10v4h-10z" />
+      <path className="faint" d="M5.5 7v10.5M14.5 7v10.5M6 17.5h9" />
+      <path className="mark" d="M10 7.5v7M7.5 12l2.5 2.5 2.5-2.5" />
+    </>
+  ),
+
+  // Tamanho e visibilidade
+  rowHeight: (
+    <>
+      <path d="M2.5 4.5h8v11h-8zM2.5 10h8" />
+      <path className="mark" d="M15.5 3v14M13 5.5l2.5-2.5 2.5 2.5M13 14.5l2.5 2.5 2.5-2.5" />
+    </>
+  ),
+  columnWidth: (
+    <>
+      <path d="M4.5 2.5h11v8h-11zM10 2.5v8" />
+      <path className="mark" d="M3 15.5h14M5.5 13l-2.5 2.5 2.5 2.5M14.5 13l2.5 2.5-2.5 2.5" />
+    </>
+  ),
+  hide: (
+    <>
+      <path d="M2 10c2-3.3 4.7-5 8-5s6 1.7 8 5c-2 3.3-4.7 5-8 5s-6-1.7-8-5z" />
+      <path className="remove bold" d="M4 16.5l12-13" />
+    </>
+  ),
+  show: (
+    <>
+      <path d="M2 10c2-3.3 4.7-5 8-5s6 1.7 8 5c-2 3.3-4.7 5-8 5s-6-1.7-8-5z" />
+      <circle className="soft" cx="10" cy="10" r="2.5" />
+    </>
+  ),
+  cellStyles: (
+    <>
+      <path className="solid" d="M2 3h7v6h-7z" />
+      <path className="soft" d="M11.5 3.5h6v5h-6z" />
+      <path d="M2.5 11.5h6v5h-6zM11.5 11.5h6v5h-6z" />
+    </>
+  ),
+
+  // Filtro
+  filter: <path className="soft" d="M2.5 3.5h15l-6 7v6l-3-1.5v-4.5z" />,
+  clearFilter: (
+    <>
+      <path d="M11.5 11v5.5l-3-1.5v-4.5l-6-7h15l-3 3.5" />
+      <path className="remove" d="M13.5 11.5l5 5M18.5 11.5l-5 5" />
+    </>
+  ),
+  filterValue: (
+    <>
+      <path d="M10.5 11.5v5l-3-1.5v-4.5l-5-7h14l-3 4" />
+      <path className="mark bold" d="M12.5 14.5l2 2 4-5" />
+    </>
+  ),
+  sortCustom: (
+    <>
+      <path d="M2.5 4.5h8M2.5 9.5h6M2.5 14.5h4" />
+      <path className="mark" d="M13.5 3v14M11 5.5l2.5-2.5 2.5 2.5M11 14.5l2.5 2.5 2.5-2.5" />
+    </>
+  ),
+
+  // Textos, datas e símbolos
+  splitText: (
+    <>
+      <path d="M2.5 3.5h15v13h-15z" />
+      <path className="mark" d="M10 2v16M6.5 8l-2 2 2 2M4.5 10h3.5M13.5 8l2 2-2 2M15.5 10h-3.5" />
+    </>
+  ),
+  upperCase: <path className="bold" d="M1.5 15l3.5-10 3.5 10M2.7 11.5h4.6M11 15l3.5-10 3.5 10M12.2 11.5h4.6" />,
+  lowerCase: <path className="bold" d="M8.5 8v7M8.5 11.5a3 3.5 0 1 1-6 0 3 3.5 0 0 1 6 0zM17.5 8v7M17.5 11.5a3 3.5 0 1 1-6 0 3 3.5 0 0 1 6 0z" />,
+  titleCase: (
+    <>
+      <path className="bold" d="M1.5 15l4-10 4 10M2.9 11.5h5.2" />
+      <path className="mark bold" d="M17.5 8v7M17.5 11.5a3 3.5 0 1 1-6 0 3 3.5 0 0 1 6 0z" />
+    </>
+  ),
+  trimText: (
+    <>
+      <path d="M6.5 6.5h7M6.5 10h7M6.5 13.5h4" />
+      <path className="mark" d="M2.5 3v14M17.5 3v14" />
+    </>
+  ),
+  toNumber: (
+    <>
+      <path d="M1.5 12.5l2.5-7 2.5 7M2.3 10.5h3.4" />
+      <path className="mark" d="M8 9.5h3.5M10 7.5l2 2-2 2" />
+      <path className="bold" d="M14 7l2-1.5v7M14 12.5h4" />
+    </>
+  ),
+  date: (
+    <>
+      <path d="M2.5 4.5h15v13h-15zM6.5 2v4M13.5 2v4" />
+      <path className="solid" d="M2 7h16v2.5h-16z" />
+      <path className="mark bold" d="M9 12.5l1.5-1v4.5" />
+    </>
+  ),
+  time: (
+    <>
+      <circle cx="10" cy="10" r="7.5" />
+      <path className="mark bold" d="M10 5.5v4.5l3 2" />
+    </>
+  ),
+  symbol: <path className="mark bold" d="M3.5 16h4v-2c-1.7-1-2.5-2.6-2.5-4.5 0-3.2 2-5.5 5-5.5s5 2.3 5 5.5c0 1.9-.8 3.5-2.5 4.5v2h4" />,
+
+  // Conferência e exibição
+  showFormulas: (
+    <>
+      <path d={FRAME} />
+      <path className="mark" d="M9.5 6.5c-1.3-.3-1.9.3-2.1 1.6l-.8 5.5M6 9.5h3M10.5 9.5l3.5 4M14 9.5l-3.5 4" />
+    </>
+  ),
+  traceSources: (
+    <>
+      <path className="soft" d="M2.5 2.5h5v4h-5zM2.5 13.5h5v4h-5z" />
+      <path d="M12.5 8.5h5v4h-5z" />
+      <path className="mark" d="M7.5 4.5l4 4.5M7.5 15.5l4-4M11.5 6v3h-3M8.5 11.5h3v3" />
+    </>
+  ),
+  nextError: (
+    <>
+      <path className="remove" d="M9 3l6.5 12h-13z" />
+      <path d="M9 7.5v3.5M9 12.5v1" />
+      <path className="mark" d="M13.5 5.5h4M16 3.5l2 2-2 2" />
+    </>
+  ),
+  formulaBar: (
+    <>
+      <path d="M2.5 9.5h15v8h-15zM2.5 13.5h15M7.5 9.5v8M12.5 9.5v8" />
+      <path className="soft" d="M2.5 2.5h15v4h-15z" />
+    </>
+  ),
+  zoomIn: (
+    <>
+      <circle cx="8.5" cy="8.5" r="5.5" />
+      <path d="M12.8 12.8l4.7 4.7" />
+      <path className="mark" d="M8.5 6v5M6 8.5h5" />
+    </>
+  ),
+  zoomOut: (
+    <>
+      <circle cx="8.5" cy="8.5" r="5.5" />
+      <path d="M12.8 12.8l4.7 4.7" />
+      <path className="mark" d="M6 8.5h5" />
+    </>
+  ),
+  zoomSelection: (
+    <>
+      <path className="faint" d="M2 2.5h15.5M2 17.5h15.5M2.5 3v14M17.5 3v14" />
+      <path className="soft" d="M6.5 6.5h7v7h-7z" />
+    </>
+  ),
+  fullScreen: (
+    <>
+      <path className="faint" d="M5.5 6.5h9v7h-9z" />
+      <path className="mark bold" d="M2.5 7v-3.5h4M13.5 3.5h4v3.5M17.5 13v3.5h-4M6.5 16.5h-4v-3.5" />
+    </>
+  ),
+  collapseRibbon: (
+    <>
+      <path d={`${FRAME}M2.5 7.5h15`} />
+      <path className="mark" d="M7 13l3-3 3 3" />
+    </>
+  ),
+  thousands: (
+    <>
+      <path className="bold" d="M4.5 13.5v-8M2.5 7l2-1.5M8 7.5c0-1.2.8-2 2-2s2 .8 2 2v4c0 1.2-.8 2-2 2s-2-.8-2-2zM14 7.5c0-1.2.8-2 2-2s2 .8 2 2v4c0 1.2-.8 2-2 2s-2-.8-2-2z" />
+      <path className="mark bold" d="M6.5 13v2.5" />
+    </>
+  ),
 
   // Linhas, colunas e tabela
   insertRow: (
@@ -511,6 +734,41 @@ const at32 = {
     <>
       <path d="M4.5 3.5v24h24" />
       <path className="solid" d="M8 17h5v9h-5zM15 7h5v19h-5zM22 12h5v14h-5z" />
+    </>
+  ),
+  filterLarge: <path className="soft" d="M4.5 5.5h23l-9 11v10l-5-2.5v-7.5z" />,
+  functionLarge: (
+    <>
+      <path className="bold" d="M17 5.5c-3.5-1.2-5.3.4-6 4l-2.5 13.5c-.6 3-2 4.2-4.5 3.5M6 13.5h10" />
+      <path className="mark bold" d="M17.5 15.5l9.5 11M27 15.5l-9.5 11" />
+    </>
+  ),
+  addSheetLarge: (
+    <>
+      <path d="M18.5 23.5h-15v-19h25v14M3.5 10.5h25M3.5 16.5h15M11.5 4.5v19" />
+      <path className="solid" d="M3 24h13v4h-13z" />
+      <path className="mark bold" d="M24.5 20.5v9M20 25h9" />
+    </>
+  ),
+  freezeLarge: (
+    <>
+      <path className="tint" d="M4 5h24v6h-24zM4 11h7v16h-7z" />
+      <path d="M3.5 4.5h25v23h-25zM3.5 19.5h25M20.5 4.5v23" />
+      <path className="mark bold" d="M3.5 11h25M11 4.5v23" />
+    </>
+  ),
+  stylesLarge: (
+    <>
+      <path className="solid" d="M3 5h12v10h-12z" />
+      <path className="soft" d="M17.5 5.5h11v9h-11z" />
+      <path d="M3.5 17.5h11v9h-11zM17.5 17.5h11v9h-11zM6 22.5h6M20 22.5h6" />
+    </>
+  ),
+  splitLarge: (
+    <>
+      <path d="M3.5 5.5h25v21h-25zM3.5 11.5h25" />
+      <path className="mark bold" d="M16 3v26" />
+      <path className="mark" d="M12.5 19.5h-6M9 16.5l-3 3 3 3M19.5 19.5h6M23 16.5l3 3-3 3" />
     </>
   ),
   sumLarge: (

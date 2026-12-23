@@ -1,4 +1,6 @@
-import type { WorkbookSpec } from "@xlsx-copilot/core";
+import { parseRange, type Area, type WorkbookSpec } from "@xlsx-copilot/core";
+
+export const parseArea = (range: string): Area => parseRange(range)!;
 
 /** Uma tabela em A1:D3, com uma coluna calculada. */
 export const SAMPLE: WorkbookSpec = {

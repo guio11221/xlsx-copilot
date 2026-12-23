@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { CHANNELS, type DesktopApi, type MenuCommand } from "../shared/desktop-api.ts";
 
 /**
@@ -6,12 +6,15 @@ import { CHANNELS, type DesktopApi, type MenuCommand } from "../shared/desktop-a
  * estas funções, e não o `ipcRenderer`, que permitiria enviar qualquer mensagem.
  */
 const api: DesktopApi = {
-  openProject: () => ipcRenderer.invoke(CHANNELS.open),
+  chooseFile: () => ipcRenderer.invoke(CHANNELS.choose),
   listRecent: () => ipcRenderer.invoke(CHANNELS.listRecent),
-  openRecent: (id) => ipcRenderer.invoke(CHANNELS.openRecent, id),
+  chooseRecent: (id) => ipcRenderer.invoke(CHANNELS.chooseRecent, id),
+  // O caminho é descoberto aqui: a tela entrega o arquivo e nunca sabe onde ele está.
+  chooseDropped: (file) => ipcRenderer.invoke(CHANNELS.chooseDropped, webUtils.getPathForFile(file)),
+  readChosen: () => ipcRenderer.invoke(CHANNELS.readChosen),
+  finishOpen: () => ipcRenderer.invoke(CHANNELS.finishOpen),
   pinRecent: (id, pinned) => ipcRenderer.invoke(CHANNELS.pinRecent, id, pinned),
   removeRecent: (id) => ipcRenderer.invoke(CHANNELS.removeRecent, id),
-  finishImport: () => ipcRenderer.invoke(CHANNELS.finishImport),
   saveProject: (spec, options) => ipcRenderer.invoke(CHANNELS.save, spec, options),
   startNewProject: () => ipcRenderer.invoke(CHANNELS.startNew),
   chooseConversions: () => ipcRenderer.invoke(CHANNELS.chooseConversions),
@@ -19,7 +22,6 @@ const api: DesktopApi = {
   saveConversion: (id, bytes) => ipcRenderer.invoke(CHANNELS.saveConversion, id, bytes),
   showConversion: (id) => ipcRenderer.send(CHANNELS.showConversion, id),
   exportXlsx: (bytes) => ipcRenderer.invoke(CHANNELS.export, bytes),
-  askToSave: () => ipcRenderer.invoke(CHANNELS.askToSave),
   edit: (action) => ipcRenderer.send(CHANNELS.edit, action),
   setUnsaved: (unsaved) => ipcRenderer.send(CHANNELS.unsaved, unsaved),
   closeWindow: () => ipcRenderer.send(CHANNELS.close),

@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { basename, dirname, join } from "node:path";
 import type { WorkbookSpec } from "@xlsx-copilot/core";
 import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell, type FileFilter } from "electron";
-import { CHANNELS, type ConversionFile, type Failed, type OpenResult, type SaveResult } from "../shared/desktop-api.ts";
-import { FileError, isSpreadsheet, projectName, readProject, readSpreadsheetFile, writeBeside, writeProject, writeSafely } from "./files.ts";
+import { CHANNELS, type ChosenFile, type ConversionFile, type Failed, type OpenResult, type SaveResult } from "../shared/desktop-api.ts";
+import { FileError, isOpenable, isSpreadsheet, projectName, readProject, readSpreadsheetFile, writeBeside, writeProject, writeSafely } from "./files.ts";
 import { createMenu } from "./menu.ts";
 import { RecentFiles } from "./recent.ts";
 import { openWithSplash } from "./splash.ts";
@@ -36,8 +36,8 @@ let window: BrowserWindow;
 let projectPath: string | null = null;
 /** Planilha de onde veio o documento atual. Só serve para sugerir nomes: ela nunca é alterada. */
 let importedPath: string | null = null;
-/** Planilha entregue à tela, que ainda pode recusá-la. */
-let pendingImport: string | null = null;
+/** Arquivo escolhido para abrir, enquanto não toma o lugar do atual. */
+let chosenPath: string | null = null;
 let unsaved = false;
 
 const currentName = () => projectName(projectPath ?? importedPath ?? UNTITLED);
@@ -69,6 +69,9 @@ function createWindow(): void {
     if (!unsaved) return;
     // A tela tem o documento, então é ela que pergunta, salva e pede para fechar.
     event.preventDefault();
+    // Fechada pela barra de tarefas, a janela pode estar minimizada, e a pergunta não apareceria.
+    if (window.isMinimized()) window.restore();
+    window.focus();
     window.webContents.send(CHANNELS.menu, "close");
   });
   // Se a tela parar de funcionar, ninguém responderia ao pedido acima e a
@@ -108,38 +111,50 @@ async function tryFile<Result>(action: () => Promise<Result>): Promise<Result | 
   }
 }
 
-/** Lê um arquivo escolhido pelo usuário, na janela do sistema ou na lista de recentes. */
-async function openPath(path: string): Promise<OpenResult> {
-  try {
-    if (isSpreadsheet(path)) {
-      const bytes = await readSpreadsheetFile(path);
-      pendingImport = path;
-      return { status: "xlsx", name: projectName(path), bytes };
-    }
-    const spec = await readProject(path);
-    // Só depois de ler: se falhasse, Salvar gravaria por cima do arquivo errado.
-    projectPath = path;
-    importedPath = null;
-    unsaved = false;
-    updateTitle();
-    await recent.add(path);
-    return { status: "opened", name: currentName(), spec };
-  } catch (error) {
-    if (!(error instanceof FileError)) throw error;
-    return { status: "failed", message: error.message };
-  }
+/** Guarda o arquivo que o usuário quer abrir. Ler fica para depois: antes, ele decide o que fazer com o documento atual. */
+function choose(path: string): ChosenFile {
+  chosenPath = path;
+  return { status: "chosen", name: projectName(path), fileName: basename(path) };
 }
 
-ipcMain.handle(CHANNELS.open, async (): Promise<OpenResult> => {
+ipcMain.handle(CHANNELS.choose, async (): Promise<ChosenFile> => {
   const { filePaths } = await dialog.showOpenDialog(window, { title: "Abrir", filters: OPENABLE_FILES, properties: ["openFile"] });
-  return filePaths[0] ? openPath(filePaths[0]) : { status: "canceled" };
+  return filePaths[0] ? choose(filePaths[0]) : { status: "canceled" };
+});
+ipcMain.handle(CHANNELS.chooseRecent, async (_event, id: string): Promise<ChosenFile> => {
+  const path = await recent.pathOf(id);
+  return path ? choose(path) : { status: "failed", message: "Este arquivo não está mais na lista." };
+});
+ipcMain.handle(CHANNELS.chooseDropped, (_event, path: unknown): ChosenFile => {
+  // Um texto ou uma imagem arrastados de uma página não têm caminho.
+  if (typeof path !== "string" || path === "") return { status: "failed", message: "O que foi solto aqui não é um arquivo." };
+  if (!isOpenable(path)) return { status: "failed", message: `Não dá para abrir ${basename(path)}: o aplicativo lê planilhas e projetos.` };
+  return choose(path);
+});
+
+ipcMain.handle(CHANNELS.readChosen, () =>
+  tryFile<OpenResult>(async () => {
+    if (!chosenPath) throw new FileError("Nenhum arquivo foi escolhido.");
+    const name = projectName(chosenPath);
+    if (isSpreadsheet(chosenPath)) return { status: "xlsx", name, bytes: await readSpreadsheetFile(chosenPath) };
+    return { status: "opened", name, spec: await readProject(chosenPath) };
+  }),
+);
+
+ipcMain.handle(CHANNELS.finishOpen, async () => {
+  // Só depois de ler: se falhasse, Salvar gravaria por cima do arquivo errado,
+  // e um arquivo que não pôde ser lido entraria na lista.
+  const path = chosenPath;
+  if (!path) return;
+  chosenPath = null;
+  importedPath = isSpreadsheet(path) ? path : null;
+  projectPath = importedPath ? null : path;
+  unsaved = false;
+  updateTitle();
+  await recent.add(path);
 });
 
 ipcMain.handle(CHANNELS.listRecent, () => recent.list());
-ipcMain.handle(CHANNELS.openRecent, async (_event, id: string): Promise<OpenResult> => {
-  const path = await recent.pathOf(id);
-  return path ? openPath(path) : { status: "failed", message: "Este arquivo não está mais na lista." };
-});
 ipcMain.handle(CHANNELS.pinRecent, (_event, id: string, pinned: boolean) => recent.pin(id, pinned === true));
 ipcMain.handle(CHANNELS.removeRecent, (_event, id: string) => recent.remove(id));
 
@@ -154,16 +169,6 @@ ipcMain.handle(CHANNELS.save, (_event, spec: WorkbookSpec, { as }: { as: boolean
     return { status: "saved", name: currentName() };
   }),
 );
-
-ipcMain.handle(CHANNELS.finishImport, async () => {
-  importedPath = pendingImport;
-  pendingImport = null;
-  projectPath = null;
-  unsaved = false;
-  updateTitle();
-  // Só agora: uma planilha que não pôde ser lida não deve entrar na lista.
-  if (importedPath) await recent.add(importedPath);
-});
 
 ipcMain.handle(CHANNELS.startNew, () => {
   projectPath = null;
@@ -212,19 +217,6 @@ function conversionOf(id: string): { source: string; target?: string } {
   return conversion;
 }
 
-ipcMain.handle(CHANNELS.askToSave, async () => {
-  const { response } = await dialog.showMessageBox(window, {
-    type: "warning",
-    message: `Salvar as alterações em "${currentName()}"?`,
-    detail: "Se não salvar, as alterações serão perdidas.",
-    buttons: ["Salvar", "Não salvar", "Cancelar"],
-    defaultId: 0,
-    cancelId: 2,
-    noLink: true,
-  });
-  return (["save", "discard", "cancel"] as const)[response];
-});
-
 ipcMain.on(CHANNELS.unsaved, (_event, value: boolean) => {
   unsaved = value;
   updateTitle();
@@ -246,7 +238,7 @@ app.setAppUserModelId("xlsx-copilot");
 
 void app.whenReady().then(() => {
   // A tela não precisa de câmera, localização nem de nenhuma outra permissão.
-  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, callback) => callback(permission === "fullscreen"));
   Menu.setApplicationMenu(createMenu((command) => window.webContents.send(CHANNELS.menu, command), !app.isPackaged));
   createWindow();
 });

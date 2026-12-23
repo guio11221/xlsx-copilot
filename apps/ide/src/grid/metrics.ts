@@ -22,7 +22,7 @@ export interface Metrics {
   zoom: number;
 }
 
-export function createMetrics({ columnWidths, rowHeights, merges, cells }: PreviewSheet, zoom: number): Metrics {
+export function createMetrics({ columnWidths, rowHeights, merges, cells, hiddenRows, hiddenColumns }: PreviewSheet, zoom: number): Metrics {
   const heights = new Map<number, number>();
   const mergeAt = indexMerges(merges);
   const grow = (row: number, height: number) => heights.set(row, Math.max(heights.get(row) ?? ROW_HEIGHT, height));
@@ -37,13 +37,17 @@ export function createMetrics({ columnWidths, rowHeights, merges, cells }: Previ
     if (lines && lines.length > 1) grow(cell.row, Math.min(lines.length * lineHeightOf(size) + 1, MAX_ROW_HEIGHT));
   }
   for (const [row, points] of rowHeights) heights.set(row, Math.round(points * (4 / 3)));
-  const scaled = (sizes: Iterable<[number, number]>) => new Map(Array.from(sizes, ([index, size]) => [index, Math.round(size * zoom)]));
+  const scaled = (sizes: Iterable<[number, number]>, hidden: ReadonlySet<number>) => {
+    const pixels = new Map(Array.from(sizes, ([index, size]) => [index, Math.round(size * zoom)]));
+    for (const index of hidden) pixels.set(index, 0);
+    return pixels;
+  };
   return {
-    rows: new Axis(EXCEL.maxRows, Math.round(ROW_HEIGHT * zoom), scaled(heights)),
+    rows: new Axis(EXCEL.maxRows, Math.round(ROW_HEIGHT * zoom), scaled(heights, hiddenRows)),
     cols: new Axis(
       EXCEL.maxColumns,
       Math.round(widthToPixels(DEFAULT_WIDTH) * zoom),
-      scaled(Array.from(columnWidths, ([col, width]): [number, number] => [col, widthToPixels(width)])),
+      scaled(Array.from(columnWidths, ([col, width]): [number, number] => [col, widthToPixels(width)]), hiddenColumns),
     ),
     zoom,
   };

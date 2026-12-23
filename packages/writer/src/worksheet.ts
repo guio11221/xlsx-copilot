@@ -1,7 +1,10 @@
-import { columnLetter, formatAddress, formatRange, isError, toFileFormula, type Area, type CompiledCell, type CompiledSheet } from "@xlsx-copilot/core";
+import { columnLetter, formatAddress, formatRange, isError, toFileFormula, type Area, type CompiledCell, type CompiledFilter, type CompiledSheet } from "@xlsx-copilot/core";
 import type { SharedStrings } from "./shared-strings.ts";
 import type { StyleTable } from "./styles.ts";
 import { escapeCellText, escapeXml, HEADER, MAIN, RELATIONSHIPS } from "./xml.ts";
+
+/** A largura do Excel para uma coluna sem conteúdo. */
+const DEFAULT_WIDTH = 9.14;
 
 /** Uma célula pronta para gravar. Sem conteúdo, só leva o estilo, como nas áreas mescladas. */
 interface Slot {
@@ -27,17 +30,19 @@ export function* worksheetXml(sheet: CompiledSheet, { styles, strings, isFirst, 
   const rows = arrangeRows(sheet, styles);
   yield `${HEADER}<worksheet xmlns="${MAIN}" xmlns:r="${RELATIONSHIPS}"><dimension ref="${usedRange(rows)}"/>`;
   yield `<sheetViews><sheetView${isFirst ? ' tabSelected="1"' : ""} workbookViewId="0">${paneXml(sheet.frozen)}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>`;
-  if (sheet.columnWidths.size > 0) {
-    const columns = [...sheet.columnWidths].sort(([a], [b]) => a - b);
-    yield `<cols>${columns.map(([col, width]) => `<col min="${col}" max="${col}" width="${width}" customWidth="1"/>`).join("")}</cols>`;
+  const columns = [...new Set([...sheet.columnWidths.keys(), ...sheet.hiddenColumns])].sort((a, b) => a - b);
+  if (columns.length > 0) {
+    const column = (col: number) => `<col min="${col}" max="${col}" width="${sheet.columnWidths.get(col) ?? DEFAULT_WIDTH}" customWidth="1"${sheet.hiddenColumns.has(col) ? ' hidden="1"' : ""}/>`;
+    yield `<cols>${columns.map(column).join("")}</cols>`;
   }
   yield "<sheetData>";
   for (const [row, slots] of rows) {
     const height = sheet.rowHeights.get(row);
-    const start = `<row r="${row}"${height === undefined ? "" : ` ht="${height}" customHeight="1"`}`;
+    const start = `<row r="${row}"${height === undefined ? "" : ` ht="${height}" customHeight="1"`}${sheet.hiddenRows.has(row) ? ' hidden="1"' : ""}`;
     yield slots.length === 0 ? `${start}/>` : `${start}>${slots.map((slot) => cellXml(row, slot, strings)).join("")}</row>`;
   }
   yield "</sheetData>";
+  if (sheet.filter) yield filterXml(sheet.filter);
   if (sheet.merges.length > 0) yield `<mergeCells count="${sheet.merges.length}">${sheet.merges.map((area) => `<mergeCell ref="${formatRange(area)}"/>`).join("")}</mergeCells>`;
   yield `<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>`;
   if (drawing) yield `<drawing r:id="${drawing}"/>`;
@@ -45,7 +50,7 @@ export function* worksheetXml(sheet: CompiledSheet, { styles, strings, isFirst, 
 }
 
 /** As linhas em ordem, cada uma com as células em ordem, como o formato exige. */
-function arrangeRows({ cells, merges, rowHeights }: CompiledSheet, styles: StyleTable): [number, Slot[]][] {
+function arrangeRows({ cells, merges, rowHeights, hiddenRows }: CompiledSheet, styles: StyleTable): [number, Slot[]][] {
   const rows = new Map<number, Slot[]>();
   const rowOf = (row: number): Slot[] => {
     let slots = rows.get(row);
@@ -53,7 +58,7 @@ function arrangeRows({ cells, merges, rowHeights }: CompiledSheet, styles: Style
     return slots;
   };
   for (const cell of cells) rowOf(cell.row).push({ col: cell.col, style: styles.indexOf(cell), cell });
-  for (const row of rowHeights.keys()) rowOf(row);
+  for (const row of [...rowHeights.keys(), ...hiddenRows]) rowOf(row);
   for (const area of merges) fillMerge(area, rowOf, styles);
   for (const slots of rows.values()) slots.sort((a, b) => a.col - b.col);
   return [...rows].sort(([a], [b]) => a - b);
@@ -93,6 +98,20 @@ function cellXml(row: number, { col, style, cell }: Slot, strings: SharedStrings
   if (isError(value)) return `${start} t="e">${source}<v>${value.error}</v></c>`;
   // O texto que uma fórmula devolve fica na própria célula, e não na lista de textos.
   return `${start} t="str">${source}<v${/^\s|\s$|\n/.test(value) ? ' xml:space="preserve"' : ""}>${escapeCellText(value)}</v></c>`;
+}
+
+function filterXml({ area, columns }: CompiledFilter): string {
+  const criteria = columns.map(({ index, texts, dates, acceptsBlank }) => {
+    const items = [
+      ...texts.map((text) => `<filter val="${escapeXml(text)}"/>`),
+      ...dates.map((date) => {
+        const [year, month, day] = date.split("-").map(Number);
+        return `<dateGroupItem year="${year}" month="${month}" day="${day}" dateTimeGrouping="day"/>`;
+      }),
+    ];
+    return `<filterColumn colId="${index}"><filters${acceptsBlank ? ' blank="1"' : ""}>${items.join("")}</filters></filterColumn>`;
+  });
+  return `<autoFilter ref="${formatRange(area)}">${criteria.join("")}</autoFilter>`;
 }
 
 function paneXml({ rows, cols }: CompiledSheet["frozen"]): string {

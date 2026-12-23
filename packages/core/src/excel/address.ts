@@ -45,6 +45,36 @@ export function formatRange({ top, left, bottom, right }: Area): string {
   return `${formatAddress({ row: top, col: left })}:${formatAddress({ row: bottom, col: right })}`;
 }
 
+/** Uma faixa de linhas ou de colunas, com as duas pontas incluídas. */
+export interface Lines {
+  from: number;
+  to: number;
+}
+
+/** Lê uma faixa como `8:12`, `5`, `B:D` ou `C`. `null` se for inválida. */
+export function parseLines(text: string, axis: "row" | "col"): Lines | null {
+  const parts = text.split(":").map((part) => parseAddress(axis === "row" ? `A${part}` : `${part}1`)?.[axis]);
+  const [from, to = from] = parts;
+  return parts.length <= 2 && from !== undefined && to !== undefined && parts.every(Boolean) && from <= to ? { from, to } : null;
+}
+
+/** @example formatLines({ from: 2, to: 4 }, "col") // "B:D" */
+export function formatLines({ from, to }: Lines, axis: "row" | "col"): string {
+  const name = (index: number) => (axis === "row" ? String(index) : columnLetter(index));
+  return from === to ? name(from) : `${name(from)}:${name(to)}`;
+}
+
+/** Junta números em faixas. @example groupLines([5, 3, 4, 9]) // [{ from: 3, to: 5 }, { from: 9, to: 9 }] */
+export function groupLines(indexes: Iterable<number>): Lines[] {
+  const groups: Lines[] = [];
+  for (const index of [...new Set(indexes)].sort((a, b) => a - b)) {
+    const last = groups.at(-1);
+    if (last && last.to === index - 1) last.to = index;
+    else groups.push({ from: index, to: index });
+  }
+  return groups;
+}
+
 /** Lê um intervalo como `A1:B3`, com os cantos em qualquer ordem. `null` se for inválido. */
 export function parseRange(range: string): Area | null {
   const [from, to, ...rest] = range.split(":").map(parseAddress);

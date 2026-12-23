@@ -2,6 +2,7 @@ import { MAX_CHART_POINTS, parseAddress, parseChartRange, parseSpec, type CellVa
 import { Archive } from "./archive.ts";
 import { compareResults } from "./check-results.ts";
 import { readCharts } from "./drawings.ts";
+import { restoreFilters } from "./filters.ts";
 import { LossList, type Loss } from "./losses.ts";
 import type { RawWorkbook } from "./raw.ts";
 import { ReadError } from "./read-error.ts";
@@ -9,7 +10,7 @@ import { SheetTranslator } from "./sheet.ts";
 import { readTheme } from "./styles.ts";
 import { readTextFile } from "./text-file/text-file.ts";
 import { readXlsx } from "./workbook.ts";
-import type { RawSheet } from "./worksheet.ts";
+import type { RawFilter, RawSheet } from "./worksheet.ts";
 import { CompoundFile, isCompoundFile } from "./xls/compound.ts";
 import { readXls } from "./xls/workbook.ts";
 import { readXlsb } from "./xlsb/workbook.ts";
@@ -28,7 +29,19 @@ export interface ReadOptions {
   maxCells?: number;
   /** Nome da aba, para os formatos que não têm abas. */
   name?: string;
+  /** Avisa em que ponto a leitura está, para a tela mostrar. */
+  onProgress?: (progress: ReadProgress) => void;
 }
+
+export interface ReadProgress {
+  /** Parte já feita, de 0 a 1. */
+  done: number;
+  /** A aba que começou a ser lida. Ausente enquanto as fórmulas são conferidas. */
+  sheet?: { name: string; number: number; count: number };
+}
+
+/** Quanto do trabalho é ler as abas. O resto é refazer as contas para conferir. */
+const READING_SHARE = 0.7;
 
 const MB = 1024 * 1024;
 const MAX_FILE = 50 * MB;
@@ -47,15 +60,15 @@ export const READABLE_EXTENSIONS = ["xlsx", "xlsm", "xltx", "xltm", "xlsb", "xls
  *
  * @throws {ReadError} com uma mensagem pronta para o usuário.
  */
-export async function readSpreadsheet(bytes: Uint8Array, { maxCells = 300_000, name = "Planilha1" }: ReadOptions = {}): Promise<ReadResult> {
+export async function readSpreadsheet(bytes: Uint8Array, { maxCells = 300_000, name = "Planilha1", onProgress = () => undefined }: ReadOptions = {}): Promise<ReadResult> {
   if (bytes.length > MAX_FILE) throw new ReadError(`O arquivo tem mais de ${MAX_FILE / MB} MB, o máximo que dá para abrir.`);
   try {
     const losses = new LossList();
-    if (isCompoundFile(bytes)) return await translate(readXls(new CompoundFile(bytes), losses), null, losses, maxCells);
+    if (isCompoundFile(bytes)) return await translate(readXls(new CompoundFile(bytes), losses), null, losses, maxCells, onProgress);
     // Todo ZIP começa com "PK".
     if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
       const archive = Archive.open(bytes);
-      return await translate(await readPackage(archive, losses), archive, losses, maxCells);
+      return await translate(await readPackage(archive, losses), archive, losses, maxCells, onProgress);
     }
     return checked([readTextFile(bytes, name, maxCells, losses)], new Map(), losses);
   } catch (error) {
@@ -74,32 +87,38 @@ async function readPackage(archive: Archive, losses: LossList): Promise<RawWorkb
 }
 
 /** @param archive de onde vêm os gráficos. O .xls os guarda de outro jeito, que ainda não lemos. */
-async function translate(workbook: RawWorkbook, archive: Archive | null, losses: LossList, maxCells: number): Promise<ReadResult> {
+async function translate(workbook: RawWorkbook, archive: Archive | null, losses: LossList, maxCells: number, onProgress: (progress: ReadProgress) => void): Promise<ReadResult> {
   if (workbook.sheets.length === 0) throw new ReadError("O arquivo não tem nenhuma aba com células.");
   const results = new Map<string, CellValue>();
   const sheetNames = workbook.sheets.map(({ name }) => name);
   const converted: SheetSpec[] = [];
   const sizes: Sizes[] = [];
+  const filters: (RawFilter | null)[] = [];
   let count = 0;
-  for (const sheet of workbook.sheets) {
+  for (const [index, sheet] of workbook.sheets.entries()) {
+    onProgress({ done: (index / sheetNames.length) * READING_SHARE, sheet: { name: sheet.name, number: index + 1, count: sheetNames.length } });
     const raw = await sheet.read();
     count += raw.cells.length;
     if (count > maxCells) throw new ReadError(`O arquivo tem mais de ${maxCells.toLocaleString("pt-BR")} células, o máximo que dá para abrir.`);
     converted.push(new SheetTranslator(sheetNames, converted.length, workbook, losses, results).read(raw));
+    filters.push(raw.filter);
     sizes.push({ columns: raw.columns, rowHeights: raw.rowHeights });
   }
   if (archive) {
     await addCharts(archive, workbook.sheets, converted, sizes, losses);
     findExtras(archive.names, losses);
   }
-  return checked(converted, results, losses);
+  onProgress({ done: READING_SHARE });
+  return checked(converted, results, losses, filters);
 }
 
 /** Passa pela mesma conferência de qualquer documento: o que vem de fora não é confiável. */
-function checked(sheets: SheetSpec[], results: ReadonlyMap<string, CellValue>, losses: LossList): ReadResult {
+function checked(sheets: SheetSpec[], results: ReadonlyMap<string, CellValue>, losses: LossList, filters: readonly (RawFilter | null)[] = []): ReadResult {
   const parsed = parseSpec({ version: 1, sheets });
   if (!parsed.ok) throw new ReadError(`O arquivo tem um conteúdo que não dá para abrir: ${parsed.problems[0]!.message}`);
   compareResults(parsed.spec, results, losses);
+  // Depois das fórmulas, que podem ter virado o valor gravado.
+  restoreFilters(parsed.spec, filters, losses);
   return { spec: parsed.spec, losses: losses.items };
 }
 

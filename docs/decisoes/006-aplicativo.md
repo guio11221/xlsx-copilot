@@ -25,8 +25,15 @@ O projeto é o próprio WorkbookSpec em JSON. A gravação é feita em um arquiv
 depois toma o lugar do antigo, para uma queda de energia não corromper nada.
 
 Se o arquivo aberto for inválido, ele não vira o projeto atual. Do contrário, Salvar
-gravaria por cima dele. Antes de fechar ou trocar de projeto, o aplicativo pergunta, mesmo
-que a mudança ainda esteja sendo digitada.
+gravaria por cima dele.
+
+Antes de sair ou trocar de projeto, o aplicativo pergunta se deve salvar, mesmo que a
+mudança ainda esteja sendo digitada. A pergunta é uma janela nossa, e não a do Windows, para
+dizer o que vai acontecer com cada arquivo. Ao abrir, ela só vem depois de o arquivo ser
+escolhido: quem desiste na escolha não precisa responder nada.
+
+O documento atual só é trocado quando o outro terminou de abrir. Se a leitura falhar ou for
+cancelada, nada se perde.
 
 ## Instalador
 

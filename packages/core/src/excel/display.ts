@@ -1,4 +1,7 @@
-import { isError, showValue, type CellValue, type FormattedValue, type NumericFormat } from "@xlsx-copilot/core";
+import type { NumericFormat } from "@xlsx-copilot/spec";
+import { isError, type CellValue } from "../formula/values.ts";
+import type { FormattedValue } from "./format-value.ts";
+import { showValue } from "./number-format.ts";
 
 /** Mostra um valor como o Excel em português mostraria, com a cor que o formato pedir. */
 export function displayCell(value: CellValue, format?: NumericFormat): FormattedValue {
@@ -8,5 +11,5 @@ export function displayCell(value: CellValue, format?: NumericFormat): Formatted
   return showValue(value, format);
 }
 
-/** Só o texto, para listas, gráficos e buscas. */
+/** Só o texto, para listas, filtros, gráficos e buscas. */
 export const displayValue = (value: CellValue, format?: NumericFormat): string => displayCell(value, format).text.trim();

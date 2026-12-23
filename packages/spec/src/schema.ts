@@ -37,6 +37,8 @@ const formulaFormat = variants(numberFormat, currencyFormat, percentFormat, date
 
 const hexColor = text({ pattern: /^#[0-9A-Fa-f]{6}$/, hint: "Use uma cor como #1F4E78." });
 
+const borderLine = object({ style: optional(oneOf("thin", "medium", "thick", "dashed", "dotted", "double")), color: optional(hexColor) });
+
 /** Aparência escolhida pelo usuário. O que não for informado segue o padrão do bloco. */
 const style = object({
   bold: optional(boolean),
@@ -54,6 +56,8 @@ const style = object({
   fontSize: optional(number(6, 96)),
   /** Lados com borda. Uma lista vazia remove a borda padrão do bloco. */
   borders: optional(list(oneOf("top", "right", "bottom", "left"), { max: 4 })),
+  /** Espessura e cor das bordas. O que não for informado é uma linha fina e preta. */
+  borderLines: optional(object({ top: optional(borderLine), right: optional(borderLine), bottom: optional(borderLine), left: optional(borderLine) })),
 });
 
 const columnBase = {
@@ -187,6 +191,20 @@ const sheet = object({
   merges: optional(list(text(), { max: 10_000 })),
   /** Quantas linhas de cima e colunas da esquerda ficam paradas ao rolar. */
   frozen: optional(object({ rows: withDefault(integer(0, 1000), () => 0), cols: withDefault(integer(0, 100), () => 0) })),
+  /** Linhas e colunas escondidas, em faixas: `["3", "8:12"]` e `["B:D"]`. */
+  hidden: optional(object({ rows: withDefault(list(text(), { max: 100_000 }), () => []), columns: withDefault(list(text(), { max: 1000 }), () => []) })),
+  /** Filtro da aba. Quais linhas ele esconde é calculado, e acompanha os dados. */
+  filter: optional(
+    object({
+      /** Os títulos e os dados, como `A1:D20`. */
+      range: text(),
+      /**
+       * O que mostrar em cada coluna, pela letra: `{ "B": ["Norte", ""] }`. São os
+       * textos como aparecem na tela, e o vazio são as células sem conteúdo.
+       */
+      columns: withDefault(record(list(text(), { max: 100_000 })), () => ({})),
+    }),
+  ),
   /** Gráficos, do que fica atrás ao que fica na frente. */
   charts: optional(list(chart, { max: 200 })),
 });

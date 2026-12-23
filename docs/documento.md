@@ -89,10 +89,25 @@ O formato dentro de `TEXT` é o único escrito em português, como em
 | `rowHeights` | `{ "1": 30 }` | Altura das linhas, em pontos. Sem ela, acompanha o conteúdo |
 | `merges` | `["A1:D1"]` | Mescla cada área. O conteúdo fica na primeira célula; nas outras, é um erro |
 | `frozen` | `{ "rows": 1, "cols": 0 }` | Mantém as primeiras linhas e colunas paradas ao rolar |
+| `hidden` | `{ "rows": ["5:8"], "columns": ["C"] }` | Oculta linhas e colunas. Cada lista é opcional |
+| `filter` | [veja abaixo](#filtro) | Liga o filtro em uma área |
 | `charts` | [veja abaixo](#gráficos) | Gráficos do Excel, que continuam editáveis nele |
 
 Tabelas não podem ter células mescladas. As de uma área mesclada contam no limite de
 células do documento.
+
+### Filtro
+
+```json
+"filter": { "range": "A3:D40", "columns": { "B": ["Norte", "Sul"] } }
+```
+
+A primeira linha de `range` tem os títulos. `columns` diz o que cada coluna filtrada deve
+mostrar, com o texto como ele aparece na célula: `"R$ 12,50"`, e não `12.5`. `""` são as
+vazias. Com `{}`, os botões aparecem e nada é escondido.
+
+As linhas ocultas são calculadas na gravação, então não as repita em `hidden`. Um gráfico
+não mostra os dados de linhas e colunas ocultas, como no Excel.
 
 ## Aparência
 
@@ -106,6 +121,7 @@ células do documento.
 | `verticalAlign` | `top`, `middle` ou `bottom` |
 | `wrap` | `true` quebra o texto em várias linhas |
 | `borders` | Lista com `top`, `right`, `bottom` e `left`. Vazia, tira a borda que o bloco teria |
+| `borderLines` | Traço de cada lado: `{ "bottom": { "style": "double", "color": "#1F4E78" } }`. `style` é `thin`, `medium`, `thick`, `dashed`, `dotted` ou `double`. Só vale para lados que estão em `borders` |
 
 ## Formatos
 

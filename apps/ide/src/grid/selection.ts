@@ -3,6 +3,7 @@ import { expandToMerges } from "../document/merges.ts";
 import type { SheetCells } from "./cells.ts";
 
 type Merges = Pick<SheetCells, "merges" | "mergeAt">;
+type Hidden = Pick<SheetCells, "hiddenRows" | "hiddenColumns">;
 
 /** Células selecionadas. `active` é a que recebe o que for digitado. */
 export interface Selection {
@@ -75,22 +76,38 @@ export function isOneCell({ active, area }: Selection, { mergeAt }: Merges): boo
 }
 
 /** Anda a partir de uma célula. De dentro de uma área mesclada, sai pela borda dela. */
-export function step(from: Position, rows: number, cols: number, { mergeAt }: Merges): Position {
-  const { top, left, bottom, right } = mergeAt(from) ?? { top: from.row, bottom: from.row, left: from.col, right: from.col };
-  return {
+export function step(from: Position, rows: number, cols: number, cells: Merges & Hidden): Position {
+  const { top, left, bottom, right } = cells.mergeAt(from) ?? { top: from.row, bottom: from.row, left: from.col, right: from.col };
+  const next = {
     row: rows > 0 ? bottom + rows : rows < 0 ? top + rows : from.row,
     col: cols > 0 ? right + cols : cols < 0 ? left + cols : from.col,
   };
+  return toShown(next, rows, cols, cells);
 }
 
-/** Como `stepInside`, sem parar nas células escondidas por uma mesclagem. */
-export function stepInsideVisible(area: Area, from: Position, rows: number, cols: number, { mergeAt }: Merges): Position {
+/** Se a célula estiver oculta, a próxima à vista naquele sentido ou, se não houver, no contrário. */
+export function toShown(position: Position, rows: number, cols: number, { hiddenRows, hiddenColumns }: Hidden): Position {
+  const find = (from: number, direction: number, hidden: ReadonlySet<number>, max: number) => {
+    if (direction === 0 || !hidden.has(from)) return from;
+    let index = from;
+    while (hidden.has(index)) index += Math.sign(direction);
+    if (index >= 1 && index <= max) return index;
+    for (index = from; hidden.has(index); ) index -= Math.sign(direction);
+    return index;
+  };
+  return { row: find(position.row, rows, hiddenRows, EXCEL.maxRows), col: find(position.col, cols, hiddenColumns, EXCEL.maxColumns) };
+}
+
+/** Como `stepInside`, sem parar no que está oculto ou por baixo de uma mesclagem. */
+export function stepInsideVisible(area: Area, from: Position, rows: number, cols: number, { mergeAt, hiddenRows, hiddenColumns }: Merges & Hidden): Position {
   const isHidden = (position: Position) => {
+    if (hiddenRows.has(position.row) || hiddenColumns.has(position.col)) return true;
     const merge = mergeAt(position);
     return merge !== undefined && (merge.top !== position.row || merge.left !== position.col);
   };
   let next = stepInside(area, from, rows, cols);
-  while (isHidden(next)) next = stepInside(area, next, rows, cols);
+  // Com a seleção toda oculta, a volta completa termina onde começou.
+  for (let left = (area.bottom - area.top + 1) * (area.right - area.left + 1); left > 0 && isHidden(next); left--) next = stepInside(area, next, rows, cols);
   return next;
 }
 
@@ -107,21 +124,24 @@ export function stepInside(area: Area, { row, col }: Position, rows: number, col
 }
 
 /** Ctrl+seta: vai até o fim do conteúdo, ou até o próximo, se houver um vazio. */
-export function jump(from: Position, rows: number, cols: number, isFilled: (position: Position) => boolean, used: Area): Position {
-  const step = (position: Position) => ({ row: position.row + rows, col: position.col + cols });
+export function jump(from: Position, rows: number, cols: number, cells: Pick<SheetCells, "isFilled" | "used"> & Hidden): Position {
+  const { isFilled, used } = cells;
+  const step = (position: Position) => toShown({ row: position.row + rows, col: position.col + cols }, rows, cols, cells);
   const beyond = ({ row, col }: Position) =>
     row < 1 || col < 1 || (rows > 0 && row > used.bottom) || (cols > 0 && col > used.right) || row > EXCEL.maxRows || col > EXCEL.maxColumns;
-  const edge = clampPosition({ row: from.row + rows * EXCEL.maxRows, col: from.col + cols * EXCEL.maxColumns });
+  const edge = toShown(clampPosition({ row: from.row + rows * EXCEL.maxRows, col: from.col + cols * EXCEL.maxColumns }), rows, cols, cells);
 
   let current = step(from);
-  if (beyond(current)) return edge;
+  // No começo da planilha, com as primeiras linhas ocultas, não há para onde ir.
+  if (beyond(current) || current.row === from.row && current.col === from.col) return edge;
   if (isFilled(from) && isFilled(current)) {
-    for (let next = step(current); !beyond(next) && isFilled(next); next = step(next)) current = next;
+    for (let next = step(current); !beyond(next) && isFilled(next) && (next.row !== current.row || next.col !== current.col); next = step(next)) current = next;
     return current;
   }
   while (!isFilled(current)) {
-    current = step(current);
-    if (beyond(current)) return edge;
+    const next = step(current);
+    if (beyond(next) || (next.row === current.row && next.col === current.col)) return edge;
+    current = next;
   }
   return current;
 }

@@ -1,6 +1,6 @@
 import type { CellStyle } from "@xlsx-copilot/core";
 import type { ReadFormat } from "./number-format.ts";
-import type { ReadStyle } from "./styles.ts";
+import { toBorders, type ReadStyle } from "./styles.ts";
 import type { RawSheet } from "./worksheet.ts";
 
 /** Um nome definido no arquivo, como `Taxa` para `Config!$B$1`. */
@@ -29,7 +29,7 @@ export interface RawWorkbook {
   formatted: Set<number>;
 }
 
-export const emptySheet = (): RawSheet => ({ cells: [], columns: [], rowHeights: new Map(), merges: [], frozen: { rows: 0, cols: 0 }, features: new Map() });
+export const emptySheet = (): RawSheet => ({ cells: [], columns: [], rowHeights: new Map(), hiddenRows: new Set(), hiddenColumns: [], filter: null, merges: [], frozen: { rows: 0, cols: 0 }, features: new Map() });
 
 export function countFeature(sheet: RawSheet, feature: string): void {
   sheet.features.set(feature, (sheet.features.get(feature) ?? 0) + 1);
@@ -49,16 +49,17 @@ export interface BinaryLook {
 
 const HORIZONTAL = [undefined, "left", "center", "right", undefined, undefined, "center"] as const;
 const VERTICAL = ["top", "middle"] as const;
-const THIN = 1;
+/** Os traçados de borda, pelo número. */
+const LINES = ["none", "thin", "medium", "dashed", "dotted", "thick", "double", "hair", "mediumDashed", "dashDot", "mediumDashDot", "dashDotDot", "mediumDashDotDot", "slantDashDot"];
 
 export function toReadStyle({ font, fill, borders, horizontal, vertical, wrap, number }: BinaryLook): ReadStyle {
-  const drawn = borders.filter(({ line }) => line !== 0);
+  const edges = toBorders(borders.filter(({ line }) => line !== 0).map((border) => ({ ...border, line: LINES[border.line] ?? "" })));
   const align = HORIZONTAL[horizontal];
   const verticalAlign = VERTICAL[vertical];
   const style: CellStyle = {
     ...font,
     ...(fill && { fill }),
-    ...(drawn.length > 0 && { borders: drawn.map(({ side }) => side) }),
+    ...edges.style,
     ...(align && { align }),
     ...(verticalAlign && { verticalAlign }),
     ...(wrap && { wrap }),
@@ -66,6 +67,6 @@ export function toReadStyle({ font, fill, borders, horizontal, vertical, wrap, n
   return {
     ...(Object.keys(style).length > 0 && { style }),
     number,
-    isSimplified: drawn.some(({ line, color }) => line !== THIN || (color ?? "#000000") !== "#000000"),
+    isSimplified: edges.isSimplified,
   };
 }

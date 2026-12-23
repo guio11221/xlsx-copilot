@@ -4,7 +4,7 @@ import { inferFormat } from "../src/editing/infer-format.ts";
 import { acceptsReference, checkFormula, cycleReference, describeArea, findReferences, formatArea, functionAt, suggestFunctions } from "../src/editing/references.ts";
 import { Axis } from "../src/grid/axis.ts";
 import { indexCells } from "../src/grid/cells.ts";
-import { currentRegion, jump, selectLines, selectRange, stepInside } from "../src/grid/selection.ts";
+import { currentRegion, jump, selectLines, selectRange, step, stepInside, stepInsideVisible, toShown } from "../src/grid/selection.ts";
 import { SAMPLE } from "./sample.ts";
 
 const at = (address: string) => parseAddress(address)!;
@@ -22,13 +22,38 @@ describe("eixo da grade", () => {
   });
 });
 
+it("o tamanho zero de uma linha oculta não atrapalha os pontos", () => {
+  const axis = new Axis(1000, 20, new Map([[2, 0], [3, 0]]));
+  expect([axis.at(19), axis.at(20), axis.startOf(4)]).toEqual([1, 4, 20]);
+  expect(axis.shown(1, 5)).toEqual([1, 4, 5]);
+});
+
+describe("andar com linhas e colunas ocultas", () => {
+  const [sheet] = previewWorkbook({ ...SAMPLE, sheets: [{ ...SAMPLE.sheets[0]!, hidden: { rows: ["1:2", "5"], columns: ["B:C"] } }] }).sheets;
+  const cells = indexCells(sheet!);
+  it("as setas passam por cima, e voltam quando não há nada adiante", () => {
+    expect(step(at("A4"), 1, 0, cells)).toEqual(at("A6"));
+    expect(step(at("A3"), -1, 0, cells)).toEqual(at("A3"));
+    expect(step(at("A4"), 0, 1, cells)).toEqual(at("D4"));
+    expect(jump(at("D3"), 0, -1, cells)).toEqual(at("A3"));
+    expect(jump(at("A9"), -1, 0, cells)).toEqual(at("A3"));
+    expect(toShown(at("B1"), 1, 1, cells)).toEqual(at("D3"));
+  });
+  it("Enter dentro da seleção também, mesmo com ela toda oculta", () => {
+    const { area } = selectRange(at("A3"), at("D6"));
+    expect(stepInsideVisible(area, at("A4"), 1, 0, cells)).toEqual(at("A6"));
+    expect(stepInsideVisible(area, at("A6"), 1, 0, cells)).toEqual(at("D3"));
+    stepInsideVisible(selectRange(at("B1"), at("C2")).area, at("B1"), 1, 0, cells);
+  });
+});
+
 describe("seleção", () => {
   const cells = indexCells(previewWorkbook(SAMPLE).sheets[0]!);
 
   it("Ctrl+seta para no fim dos dados e depois no fim da planilha", () => {
-    expect(jump(at("A1"), 1, 0, cells.isFilled, cells.used)).toEqual(at("A3"));
-    expect(jump(at("A3"), 1, 0, cells.isFilled, cells.used).row).toBe(EXCEL.maxRows);
-    expect(jump(at("H1"), 0, -1, cells.isFilled, cells.used)).toEqual(at("D1"));
+    expect(jump(at("A1"), 1, 0, cells)).toEqual(at("A3"));
+    expect(jump(at("A3"), 1, 0, cells).row).toBe(EXCEL.maxRows);
+    expect(jump(at("H1"), 0, -1, cells)).toEqual(at("D1"));
   });
   it("a região atual é o retângulo de dados em volta", () => {
     expect(formatArea(currentRegion(at("B2"), cells.isFilled))).toBe("A1:D3");

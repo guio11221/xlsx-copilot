@@ -1,5 +1,6 @@
 import { adjustFormula, parseAddress, parseRange, type Area, type Position } from "@xlsx-copilot/core";
 import { expandWholeLines } from "./whole-lines.ts";
+import { emptySheet } from "./raw.ts";
 import { damaged } from "./read-error.ts";
 import { decodeText } from "./text.ts";
 import { isTrue, readXml } from "./xml.ts";
@@ -17,11 +18,20 @@ export interface RawCell extends Position {
   isArray?: true;
 }
 
+export interface RawFilter {
+  area: Area;
+  /** Colunas em que há algo escolhido, a partir de zero. */
+  columns: Set<number>;
+}
+
 export interface RawSheet {
   cells: RawCell[];
   columns: { from: number; to: number; width: number }[];
   /** Alturas escolhidas à mão, em pontos. As automáticas são refeitas pelo conteúdo. */
   rowHeights: Map<number, number>;
+  hiddenRows: Set<number>;
+  hiddenColumns: { from: number; to: number }[];
+  filter: RawFilter | null;
   merges: Area[];
   frozen: { rows: number; cols: number };
   /** Recursos encontrados que não temos, com a quantidade de cada um. */
@@ -29,14 +39,14 @@ export interface RawSheet {
 }
 
 /** Marcas que indicam um recurso. As demais são ignoradas. */
-const FEATURES = new Set(["dataValidation", "conditionalFormatting", "autoFilter", "hyperlink"]);
+const FEATURES = new Set(["dataValidation", "conditionalFormatting", "hyperlink"]);
 
 /**
  * Lê o XML de uma aba, sem interpretar valores nem estilos.
  * @throws {ReadError} se a aba estiver cortada.
  */
 export function readWorksheet(source: string): RawSheet {
-  const sheet: RawSheet = { cells: [], columns: [], rowHeights: new Map(), merges: [], frozen: { rows: 0, cols: 0 }, features: new Map() };
+  const sheet = emptySheet();
   const shared = new Map<string, { formula: string; origin: Position }>();
   const count = (feature: string) => sheet.features.set(feature, (sheet.features.get(feature) ?? 0) + 1);
   let row = 0;
@@ -57,8 +67,8 @@ export function readWorksheet(source: string): RawSheet {
           // O número da linha e o endereço são opcionais: sem eles, é a próxima.
           row = r ? Number(r) : row + 1;
           col = 0;
-          if (isTrue(hidden)) count("hiddenLine");
-          else if (ht && isTrue(customHeight)) sheet.rowHeights.set(row, Number(ht));
+          if (isTrue(hidden)) sheet.hiddenRows.add(row);
+          if (ht && isTrue(customHeight)) sheet.rowHeights.set(row, Number(ht));
           break;
         }
         case "c": {
@@ -80,8 +90,9 @@ export function readWorksheet(source: string): RawSheet {
           break;
         case "col": {
           const { min, max, width, hidden } = attributes();
-          if (isTrue(hidden)) count("hiddenLine");
-          else if (width) sheet.columns.push({ from: Number(min), to: Number(max), width: Number(width) });
+          if (isTrue(hidden)) sheet.hiddenColumns.push({ from: Number(min), to: Number(max) });
+          // Uma coluna escondida costuma vir com largura zero, que não diz nada.
+          if (Number(width) > 0) sheet.columns.push({ from: Number(min), to: Number(max), width: Number(width) });
           break;
         }
         case "mergeCell": {
@@ -89,6 +100,14 @@ export function readWorksheet(source: string): RawSheet {
           if (area) sheet.merges.push(area);
           break;
         }
+        case "autoFilter": {
+          const area = parseRange(attributes().ref ?? "");
+          if (area) sheet.filter = { area, columns: new Set() };
+          break;
+        }
+        case "filterColumn":
+          sheet.filter?.columns.add(Number(attributes().colId));
+          break;
         case "sheetView":
           viewStart = parseAddress(attributes().topLeftCell ?? "") ?? { row: 1, col: 1 };
           break;

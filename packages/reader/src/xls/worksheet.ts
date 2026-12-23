@@ -57,15 +57,15 @@ export function readXlsSheet(bytes: Uint8Array, start: number, context: FormulaC
         const height = reader.u16();
         reader.skip(4);
         const flags = reader.u16();
-        if (flags & 0x20) countFeature(sheet, "hiddenLine");
-        else if (flags & 0x40) sheet.rowHeights.set(row + 1, (height & 0x7fff) / 20);
+        if (flags & 0x20) sheet.hiddenRows.add(row + 1);
+        if (flags & 0x40) sheet.rowHeights.set(row + 1, (height & 0x7fff) / 20);
         break;
       }
       case 0x7d: {
         const [from, to, width] = [reader.u16(), reader.u16(), reader.u16()];
         reader.skip(2);
-        if (reader.u16() & 1) countFeature(sheet, "hiddenLine");
-        else sheet.columns.push({ from: from + 1, to: to + 1, width: width / 256 });
+        if (reader.u16() & 1) sheet.hiddenColumns.push({ from: from + 1, to: to + 1 });
+        if (width > 0) sheet.columns.push({ from: from + 1, to: to + 1, width: width / 256 });
         break;
       }
       case 0x0201:

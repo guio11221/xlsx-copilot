@@ -104,6 +104,21 @@ it("grava mesclagem, quebra de texto, altura e painéis congelados", async () =>
   expect(sheet()).toContain('<mergeCells count="1"><mergeCell ref="A1:C1"/></mergeCells>');
 });
 
+it("grava linhas e colunas ocultas, o filtro e bordas com espessura e cor", async () => {
+  const { sheet, cell, part } = await write(
+    book({
+      cells: { A1: { value: "Nome" }, A2: { value: "a & b" }, A3: { value: "c", style: { borders: ["top"], borderLines: { top: { style: "thick", color: "#C00000" } } } } },
+      hidden: { rows: ["6"], columns: ["B", "D:E"] }, columnWidths: { B: 20 }, filter: { range: "A1:A4", columns: { A: ["A & B", ""] } },
+    }),
+  );
+  expect(sheet()).toContain('<col min="2" max="2" width="20" customWidth="1" hidden="1"/><col min="4"');
+  expect(sheet()).toMatch(/<row r="3" hidden="1">/);
+  expect(sheet()).toContain('<row r="6" hidden="1"/>');
+  expect(sheet()).toContain('<autoFilter ref="A1:A4"><filterColumn colId="0"><filters blank="1"><filter val="a &amp; b"/></filters></filterColumn></autoFilter>');
+  expect(part("xl/workbook.xml")).toMatch(/<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">[^<]*\$A\$1:\$A\$4<\/definedName>/);
+  expect(cell("A3")!.style.border).toContain('<top style="thick"><color rgb="FFC00000"/></top>');
+});
+
 it("grava as linhas e as células em ordem, como o Excel exige", async () => {
   const { sheet } = await write(book({ cells: { B10: { value: 1 }, AA2: { value: 1 }, Z2: { value: 1 }, XFD1048576: { value: 1 } }, merges: ["A2:C3"], columnWidths: { D: 9, B: 20 } }));
   expect([...sheet().matchAll(/<c r="(\w+)"/g)].map((match) => match[1])).toEqual(["A2", "B2", "C2", "Z2", "AA2", "A3", "B3", "C3", "B10", "XFD1048576"]);
@@ -112,9 +127,9 @@ it("grava as linhas e as células em ordem, como o Excel exige", async () => {
 });
 
 it("grava os elementos da aba na ordem do formato", async () => {
-  const { sheet } = await write(book({ cells: { A1: { value: 1 } }, merges: ["B1:C1"], columnWidths: { A: 9 }, charts: [{ id: "g", type: "line", at: "E1", series: [{ values: "A1:A1" }] }] }));
-  const order = [...sheet().matchAll(/<(dimension|sheetViews|sheetFormatPr|cols|sheetData|mergeCells|pageMargins|drawing)\b/g)].map((match) => match[1]);
-  expect(order).toEqual(["dimension", "sheetViews", "sheetFormatPr", "cols", "sheetData", "mergeCells", "pageMargins", "drawing"]);
+  const { sheet } = await write(book({ cells: { A1: { value: 1 } }, merges: ["B1:C1"], columnWidths: { A: 9 }, filter: { range: "A1:B1" }, charts: [{ id: "g", type: "line", at: "E1", series: [{ values: "A1:A1" }] }] }));
+  const order = [...sheet().matchAll(/<(dimension|sheetViews|sheetFormatPr|cols|sheetData|autoFilter|mergeCells|pageMargins|drawing)\b/g)].map((match) => match[1]);
+  expect(order).toEqual(["dimension", "sheetViews", "sheetFormatPr", "cols", "sheetData", "autoFilter", "mergeCells", "pageMargins", "drawing"]);
 });
 
 it("declara e liga todas as partes", async () => {

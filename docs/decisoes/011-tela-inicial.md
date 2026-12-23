@@ -7,10 +7,11 @@ procurar de novo o arquivo de ontem.
 ## Abertura
 
 É uma janela à parte (`electron/splash.ts`), que aparece enquanto a principal carrega
-escondida. Fica 1,5 segundo, o tempo da animação. Se a principal não ficar pronta em
+escondida. Fica no mínimo 1,6 segundo, o tempo da animação. Se a principal não ficar pronta em
 10 segundos, ela aparece assim mesmo.
 
-`splash.html` não tem nenhum script. Com a redução de movimento ligada no Windows, não há
+`splash.html` não tem nenhum script. A barra de andamento acompanha o carregamento de verdade: o
+processo principal muda uma variável de estilo da página a cada etapa. Com a redução de movimento ligada no Windows, não há
 animação.
 
 ## Tela inicial
@@ -42,4 +43,3 @@ O pincel leva estilo e formato de número. Em uma tabela leva só o estilo, porq
 ## Limites
 
 - A lista de letras é fixa. Uma que o computador não tenha aparece como Calibri.
-- A classificação usa uma coluna por vez.

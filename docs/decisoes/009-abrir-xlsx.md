@@ -14,19 +14,20 @@ As fórmulas que o motor conhece são refeitas e comparadas com o resultado grav
 diferenças entram na lista. As que ele não conhece viram o último valor. Se faltar uma
 parte do arquivo, ele não abre, porque abrir o resto esconderia a perda.
 
-O resultado passa pelo mesmo `parseSpec` de qualquer documento. A leitura roda na tela, que
-não tem acesso ao disco, com limites de 50 MB por arquivo, 400 MB depois de descompactado e
+O resultado passa pelo mesmo `parseSpec` de qualquer documento. A leitura roda em um
+processo à parte da tela (`project/open-worker.ts`), que pode ser cancelado, com limites de 50 MB por arquivo, 400 MB depois de descompactado e
 300 mil células.
 
 ## Limites
 
 - Referências a outros arquivos, ou a várias abas de uma vez (`Jan:Mar!A1`), viram valores
   fixos.
-- Imagens, filtros, validações e formatação condicional não vêm.
+- Imagens, validações e formatação condicional não vêm.
 - Os gráficos vêm com os dados, as cores e os títulos. A [decisão 012](012-graficos.md) diz o
   que falta.
 - Uma área mesclada é separada se estiver sobre outra ou for grande demais. Conteúdo
   escondido embaixo de uma mesclagem não vem, com aviso.
+- Só vêm os filtros que uma lista de valores refaz ([decisão 017](017-filtro.md)).
 - Só vêm as alturas de linha escolhidas à mão. As automáticas são refeitas.
 - Arquivos com senha não abrem.
 

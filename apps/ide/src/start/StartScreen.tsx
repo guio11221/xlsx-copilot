@@ -1,5 +1,5 @@
 import type { WorkbookSpec } from "@xlsx-copilot/core";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "../icons/Icon.tsx";
 import type { MenuCommand, RecentFile } from "../../shared/desktop-api.ts";
 import type { Notice } from "../project/useProject.ts";
@@ -36,7 +36,7 @@ export function StartScreen({ hasDocument, canExport, notice, onCommand, onTempl
 
   return (
     <div
-      className="start"
+      className={hasDocument ? "start" : "start entering"}
       role="dialog"
       aria-label="Início"
       onKeyDown={(event) => {
@@ -44,9 +44,14 @@ export function StartScreen({ hasDocument, canExport, notice, onCommand, onTempl
       }}
     >
       <nav className="start-rail" aria-label="Arquivo">
-        <button type="button" className="back" aria-label="Voltar à planilha" title="Voltar à planilha (Esc)" onClick={onClose}>
-          <Icon name="back" />
-        </button>
+        {/* Ao abrir o aplicativo, ainda não há planilha para onde voltar. */}
+        {hasDocument ? (
+          <button type="button" className="back" aria-label="Voltar à planilha" title="Voltar à planilha (Esc)" onClick={onClose}>
+            <Icon name="back" />
+          </button>
+        ) : (
+          <p className="start-brand">xlsx-copilot</p>
+        )}
         <RailButton icon={<Icon name="home" />} label="Início" current={page === "home"} onClick={() => setPage("home")} />
         <RailButton icon={<Icon name="open" />} label="Abrir" shortcut="Ctrl+O" onClick={() => onCommand("open")} />
         <RailButton icon={<Icon name="convert" />} label="Converter" current={page === "convert"} onClick={() => setPage("convert")} />
@@ -85,8 +90,8 @@ export function StartScreen({ hasDocument, canExport, notice, onCommand, onTempl
                 </button>
               </header>
               <div className="templates">
-                {(showsAll ? templates : templates.slice(0, SHOWN_TEMPLATES)).map((template) => (
-                  <TemplateButton key={template.name} template={template} onPick={onTemplate} />
+                {(showsAll ? templates : templates.slice(0, SHOWN_TEMPLATES)).map((template, index) => (
+                  <TemplateButton key={template.name} template={template} at={index} onPick={onTemplate} />
                 ))}
               </div>
             </section>
@@ -117,9 +122,9 @@ function RailButton({ label, icon, shortcut, current, disabled, className, onCli
   );
 }
 
-function TemplateButton({ template: { name, spec }, onPick }: { template: Template; onPick: (spec: WorkbookSpec) => void }) {
+function TemplateButton({ template: { name, spec }, at, onPick }: { template: Template; at: number; onPick: (spec: WorkbookSpec) => void }) {
   return (
-    <button type="button" className="template" onClick={() => onPick(spec)}>
+    <button type="button" className="template" style={{ "--at": at } as CSSProperties} onClick={() => onPick(spec)}>
       <Thumbnail spec={spec} />
       {name}
     </button>

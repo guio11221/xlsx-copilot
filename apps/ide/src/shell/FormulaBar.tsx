@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 import { Icon } from "../icons/Icon.tsx";
 
 interface FormulaBarProps {
   /** Endereço da seleção, mostrado na caixa de nome. */
   address: string;
   editing: boolean;
+  nameRef: Ref<HTMLInputElement>;
   onGoTo: (text: string) => boolean;
   onCancel: () => void;
   onConfirm: () => void;
@@ -14,12 +15,13 @@ interface FormulaBarProps {
 }
 
 /** Caixa de nome e campo da fórmula. */
-export function FormulaBar({ address, editing, onGoTo, onCancel, onConfirm, onInsertFunction, onLeave, children }: FormulaBarProps) {
+export function FormulaBar({ address, editing, nameRef, onGoTo, onCancel, onConfirm, onInsertFunction, onLeave, children }: FormulaBarProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const keepFocus = (event: React.PointerEvent) => event.preventDefault();
   return (
     <div className="formula-bar">
       <input
+        ref={nameRef}
         className="name-box"
         aria-label="Caixa de nome"
         title="Digite um endereço, como B20 ou A1:C10, para ir até ele"

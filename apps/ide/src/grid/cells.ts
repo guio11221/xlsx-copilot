@@ -12,11 +12,18 @@ export interface SheetCells {
   merges: readonly Area[];
   /** A área mesclada em que a célula está, se houver. */
   mergeAt(position: Position): Area | undefined;
+  hiddenRows: ReadonlySet<number>;
+  hiddenColumns: ReadonlySet<number>;
+  /** Das linhas escondidas, as que são do filtro. */
+  filteredRows: ReadonlySet<number>;
+  isShown(position: Position): boolean;
   /** Área com conteúdo. Uma aba vazia tem só a A1. */
   used: Area;
 }
 
-export function indexCells({ cells, merges }: Pick<PreviewSheet, "cells" | "merges">): SheetCells {
+const NONE: ReadonlySet<number> = new Set();
+
+export function indexCells({ cells, merges, hiddenRows, hiddenColumns, filter }: Pick<PreviewSheet, "cells" | "merges" | "hiddenRows" | "hiddenColumns" | "filter">): SheetCells {
   const rows = new Map<number, CompiledCell[]>();
   const used: Area = { top: 1, left: 1, bottom: 1, right: 1 };
   for (const cell of cells) {
@@ -57,6 +64,10 @@ export function indexCells({ cells, merges }: Pick<PreviewSheet, "cells" | "merg
     },
     merges,
     mergeAt: indexMerges(merges),
+    hiddenRows,
+    hiddenColumns,
+    filteredRows: filter?.hiddenRows ?? NONE,
+    isShown: ({ row, col }) => !hiddenRows.has(row) && !hiddenColumns.has(col),
     used,
   };
 }

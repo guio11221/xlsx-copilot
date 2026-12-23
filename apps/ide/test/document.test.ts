@@ -1,6 +1,6 @@
 import { previewWorkbook, type TableBlock, type WorkbookSpec } from "@xlsx-copilot/core";
 import { describe, expect, it } from "vitest";
-import { displayValue } from "../src/grid/display.ts";
+import { displayValue } from "@xlsx-copilot/core";
 import { applyCommand, type Command } from "../src/document/commands.ts";
 import { createHistory, historyReducer } from "../src/document/history.ts";
 import { parseInput, toEditText } from "../src/document/input.ts";

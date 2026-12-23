@@ -1,47 +1,52 @@
-/* Janela de abertura, de 560 × 320. O tempo total precisa caber em MIN_TIME, de
-   electron/splash.ts. */
+/* Janela de abertura, de 598 × 340. A animação inteira precisa caber em MIN_TIME,
+   de electron/splash.ts, que também muda --done e --step. */
+@property --done { syntax: "<number>"; inherits: true; initial-value: 0; }
+:root { --done: 0; --step: "Abrindo…"; --width: 46px; --height: 22px; }
 * { box-sizing: border-box; margin: 0; }
 body {
-  --col: 132px;
-  --row: 48px;
-  --head: 32px;
+  position: relative;
   height: 100vh;
   overflow: hidden;
   background: #12402a;
   color: #fff;
-  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  font: 12px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   user-select: none;
   cursor: default;
 }
-.sheet { position: absolute; inset: 0; }
-.sheet i { position: absolute; background: #2a5d43; }
-.row { top: calc(var(--at) * var(--row) - 16px); left: 0; width: 100%; height: 1px; transform-origin: left; animation: wide 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; animation-delay: calc(var(--at) * 40ms); }
-.col { left: calc(var(--at) * var(--col) - var(--col) + var(--head)); top: 0; width: 1px; height: 272px; transform-origin: top; animation: tall 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; animation-delay: calc(var(--at) * 40ms); }
-.sheet b { position: absolute; color: #7fa891; font: 12px "Segoe UI Variable Text", "Segoe UI", sans-serif; text-align: center; animation: appear 0.3s 0.25s backwards; }
-.letter { top: 8px; left: calc(var(--at) * var(--col) + var(--head)); width: var(--col); }
-.number { top: calc(var(--at) * var(--row) - 1px); left: 0; width: var(--head); }
-.selection {
-  position: absolute;
-  top: calc(var(--row) * 2 - 16px);
-  left: var(--head);
-  width: calc(var(--col) * 3 + 1px);
-  height: calc(var(--row) * 2 + 1px);
-  border: 2px solid #6fdc9b;
-  animation: select 0.95s 0.25s cubic-bezier(0.6, 0, 0.2, 1) backwards;
-}
-.selection { z-index: 1; }
-.selection::after { content: ""; position: absolute; right: -5px; bottom: -5px; width: 8px; height: 8px; background: #6fdc9b; border: 1px solid #12402a; }
-/* O fundo esconde as linhas da grade, como em uma área mesclada. */
-h1 { position: absolute; top: 82px; left: 34px; width: 393px; padding-left: 20px; background: #12402a; font-size: 48px; font-weight: 600; line-height: 93px; letter-spacing: -0.02em; animation: appear 0.35s 0.95s backwards; }
-footer { position: absolute; right: 0; bottom: 0; left: 0; display: flex; justify-content: space-between; padding: 0 20px 0 32px; background: #12402a; color: #a9c8b7; font: 12px/47px "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+h1 { position: absolute; top: 34px; left: 32px; font: 600 40px/1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -0.02em; }
+p { position: absolute; top: 86px; left: 34px; color: #a9c8b7; }
 
-@keyframes wide { from { transform: scaleX(0); } }
-@keyframes tall { from { transform: scaleY(0); } }
-@keyframes appear { from { opacity: 0; } }
-/* Passa por uma célula, como quem anda pela planilha, e cresce até o nome. */
-@keyframes select {
-  0% { top: 176px; left: 296px; width: 133px; height: 49px; opacity: 0; }
-  20% { top: 176px; left: 296px; width: 133px; height: 49px; opacity: 1; }
-  50% { top: 80px; left: 32px; width: 133px; height: 49px; }
+/* O chão das colunas fica logo acima do rodapé. */
+.cells { position: absolute; right: 0; bottom: 40px; left: 0; height: calc(var(--height) * 9); }
+.cells i {
+  --time: calc(var(--cells) * 55ms);
+  position: absolute;
+  bottom: 0;
+  left: calc(var(--at) * var(--width));
+  width: var(--width);
+  height: calc(var(--cells) * var(--height));
+  /* Cada célula, com a linha de grade embaixo e à direita. */
+  background:
+    linear-gradient(to right, transparent calc(100% - 1px), #12402a 0) 0 0 / 100% var(--height),
+    linear-gradient(to top, #12402a 1px, transparent 0) 0 0 / 100% var(--height),
+    color-mix(in srgb, #2f8557 calc(var(--at) * 8.33%), #1f5a3d);
+  /* Cresce de célula em célula, e não de forma contínua. */
+  animation: fill var(--time) calc(0.12s + var(--at) * 55ms) steps(var(--cells), end) backwards;
 }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+.cells b {
+  position: absolute;
+  bottom: calc(var(--height) * 7);
+  left: calc(var(--width) * 12 - 1px);
+  width: calc(var(--width) + 1px);
+  height: calc(var(--height) + 1px);
+  background: #6fdc9b;
+  border: 2px solid #fff;
+  animation: appear 0.15s 1.24s backwards;
+}
+footer { position: absolute; right: 0; bottom: 0; left: 0; height: 40px; padding: 0 32px; background: #0d3220; color: #a9c8b7; line-height: 40px; }
+footer::before { content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 2px; background: #6fdc9b; transform: scaleX(var(--done)); transform-origin: left; transition: transform 0.3s; }
+footer::after { content: var(--step); }
+
+@keyframes fill { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+@keyframes appear { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

@@ -1,15 +1,26 @@
-import type { WorkbookSpec } from "@xlsx-copilot/core";
-import type { Loss } from "@xlsx-copilot/reader";
+import type { ReadProgress } from "@xlsx-copilot/reader";
+import type { OpenedXlsx, OpenReply, OpenRequest } from "./open-worker.ts";
 
-export type OpenedXlsx = { ok: true; spec: WorkbookSpec; losses: Loss[] } | { ok: false; message: string };
+interface OpenOptions {
+  onProgress: (progress: ReadProgress) => void;
+  signal: AbortSignal;
+}
 
-/** Traduz uma planilha de outro programa. `name` dá nome à aba nos formatos sem abas. O leitor só é carregado quando alguém abre uma. */
-export async function openXlsx(bytes: Uint8Array, name: string): Promise<OpenedXlsx> {
-  const { readSpreadsheet, ReadError } = await import("@xlsx-copilot/reader");
-  try {
-    return { ok: true, ...(await readSpreadsheet(bytes, { name })) };
-  } catch (error) {
-    if (!(error instanceof ReadError)) throw error;
-    return { ok: false, message: error.message };
-  }
+/**
+ * Traduz uma planilha de outro programa. `name` dá nome à aba nos formatos sem
+ * abas. Devolve `null` se o usuário desistir.
+ */
+export function openXlsx(request: OpenRequest, { onProgress, signal }: OpenOptions): Promise<OpenedXlsx | null> {
+  const worker = new Worker(new URL("./open-worker.ts", import.meta.url), { type: "module" });
+  return new Promise<OpenedXlsx | null>((resolve, reject) => {
+    worker.onmessage = ({ data }: MessageEvent<OpenReply>) => {
+      if (data.type === "progress") onProgress(data.progress);
+      else resolve(data.result);
+    };
+    worker.onerror = (event) => reject(new Error(event.message || "A leitura parou."));
+    if (signal.aborted) resolve(null);
+    signal.addEventListener("abort", () => resolve(null));
+    worker.postMessage(request, [request.bytes.buffer as ArrayBuffer]);
+    // Encerrar também interrompe a leitura, e devolve a memória usada.
+  }).finally(() => worker.terminate());
 }

@@ -1,5 +1,5 @@
 import { inkOn, type CompiledChart, type CompiledChartSeries } from "@xlsx-copilot/core";
-import { displayValue } from "../grid/display.ts";
+import { displayValue } from "@xlsx-copilot/core";
 import { createScale, type Scale } from "./scale.ts";
 
 export const INK = "#595959";

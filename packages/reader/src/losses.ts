@@ -37,16 +37,16 @@ const MESSAGES = {
   macro: () => "As macros não foram trazidas.",
   merge: (count: number) => `${count === 1 ? "1 área mesclada foi separada" : `${count} áreas mescladas foram separadas`}, por estar sobre outra ou ser grande demais.`,
   mergedContent: (count: number) => `${cells(count)} com conteúdo escondido por uma área mesclada ${count === 1 ? "ficou" : "ficaram"} de fora.`,
-  hidden: () => "O que estava oculto (abas, linhas ou colunas) agora aparece.",
+  hidden: () => "As abas ocultas agora aparecem.",
   table: () => "As tabelas do Excel viraram células comuns. Para voltar a ter uma tabela, selecione e use Ctrl+T.",
   dataValidation: () => "As listas e regras de validação não foram trazidas.",
   conditionalFormatting: () => "A formatação condicional não foi trazida.",
-  autoFilter: () => "Os filtros não foram trazidos.",
+  autoFilter: () => "Um ou mais filtros não foram trazidos. As linhas que eles escondiam continuam ocultas.",
   hyperlink: () => "Os links ficaram só com o texto.",
   comment: () => "Os comentários não foram trazidos.",
   numberFormat: (count: number) => `${cells(count)} com um formato de número que não entendemos ${count === 1 ? "mostra" : "mostram"} o número puro.`,
   richText: (count: number) => `${cells(count)} com formatação em só parte do texto ${count === 1 ? "ficou" : "ficaram"} com o texto simples.`,
-  appearance: (count: number) => `${cells(count)} com bordas grossas ou coloridas ${count === 1 ? "usa" : "usam"} bordas pretas finas.`,
+  appearance: (count: number) => `${cells(count)} com bordas de traço e ponto ${count === 1 ? "usa" : "usam"} o tracejado comum.`,
 } as const satisfies Record<string, (count: number, details: string) => string>;
 
 export type LossCode = keyof typeof MESSAGES;

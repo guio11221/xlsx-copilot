@@ -3,12 +3,15 @@ import type { WorkbookSpec } from "@xlsx-copilot/core";
 /** Ações do menu do aplicativo que a tela executa. */
 export type MenuCommand = "new" | "open" | "save" | "saveAs" | "export" | "undo" | "redo" | "close";
 
+/** O arquivo que o usuário quer abrir. Nada foi lido ainda. */
+export type ChosenFile = { status: "chosen"; name: string; fileName: string } | { status: "failed"; message: string } | { status: "canceled" };
+
+/** O conteúdo do arquivo escolhido. O documento atual continua aberto até `finishOpen`. */
 export type OpenResult =
   | { status: "opened"; name: string; spec: WorkbookSpec }
-  /** Uma planilha do Excel, ainda por traduzir. O projeto atual continua aberto até `finishImport`. */
+  /** Uma planilha do Excel, ainda por traduzir. */
   | { status: "xlsx"; name: string; bytes: Uint8Array }
-  | { status: "failed"; message: string }
-  | { status: "canceled" };
+  | { status: "failed"; message: string };
 
 export type SaveResult = { status: "saved"; name: string } | { status: "failed"; message: string } | { status: "canceled" };
 
@@ -40,15 +43,20 @@ export type Failed = { status: "failed"; message: string };
  * usuário, na janela do sistema ou entre os recentes, e só o processo principal sabe onde ele está.
  */
 export interface DesktopApi {
-  openProject(): Promise<OpenResult>;
+  /** Pergunta qual arquivo abrir. */
+  chooseFile(): Promise<ChosenFile>;
   /** Os fixados primeiro e, em cada grupo, os mais recentes. */
   listRecent(): Promise<RecentFile[]>;
-  openRecent(id: string): Promise<OpenResult>;
+  chooseRecent(id: string): Promise<ChosenFile>;
+  /** Um arquivo solto sobre a janela. */
+  chooseDropped(file: File): Promise<ChosenFile>;
+  /** Lê o arquivo escolhido por último. */
+  readChosen(): Promise<OpenResult>;
+  /** Avisa que o arquivo lido virou o documento atual. Uma planilha não é um projeto: salvar pergunta onde. */
+  finishOpen(): Promise<void>;
   pinRecent(id: string, pinned: boolean): Promise<void>;
   /** Tira da lista, sem mexer no arquivo. */
   removeRecent(id: string): Promise<void>;
-  /** Avisa que a planilha lida virou o documento atual. Sem arquivo de projeto: salvar pergunta onde. */
-  finishImport(): Promise<void>;
   /** Grava no arquivo atual. Sem arquivo atual, ou com `as`, pergunta onde. */
   saveProject(spec: WorkbookSpec, options: { as: boolean }): Promise<SaveResult>;
   /** Esquece o arquivo atual, para o próximo salvamento perguntar onde. */
@@ -63,7 +71,6 @@ export interface DesktopApi {
   exportXlsx(bytes: Uint8Array): Promise<SaveResult>;
   /** Recorta, copia ou cola como o atalho faria. A tela não pode ler a área de transferência sozinha. */
   edit(action: "cut" | "copy" | "paste"): void;
-  askToSave(): Promise<"save" | "discard" | "cancel">;
   /** Atualiza o título da janela e o aviso ao fechar. */
   setUnsaved(unsaved: boolean): void;
   /** Fecha sem perguntar de novo. */
@@ -74,12 +81,14 @@ export interface DesktopApi {
 
 /** Nomes das mensagens entre os processos, em um lugar só para não divergirem. */
 export const CHANNELS = {
-  open: "project:open",
+  choose: "open:choose",
+  chooseRecent: "open:recent",
+  chooseDropped: "open:dropped",
+  readChosen: "open:read",
+  finishOpen: "open:finish",
   listRecent: "recent:list",
-  openRecent: "recent:open",
   pinRecent: "recent:pin",
   removeRecent: "recent:remove",
-  finishImport: "project:finish-import",
   save: "project:save",
   startNew: "project:new",
   export: "project:export",
@@ -87,7 +96,6 @@ export const CHANNELS = {
   readConversion: "convert:read",
   saveConversion: "convert:save",
   showConversion: "convert:show",
-  askToSave: "project:ask-to-save",
   unsaved: "window:unsaved",
   close: "window:close",
   edit: "window:edit",

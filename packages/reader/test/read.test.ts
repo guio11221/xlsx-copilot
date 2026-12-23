@@ -52,10 +52,11 @@ describe("ida e volta", () => {
       B2: { value: 3, format: { type: "currency", currency: "USD", decimals: 2 } },
       B3: { value: "00123" },
       C9: { style: { borders: ["left", "top"] } },
+      C10: { style: { borders: ["right", "top", "bottom"], borderLines: { top: { style: "thick", color: "#C00000" }, right: { style: "dashed" }, bottom: { color: "#1F4E78" } } } },
       D1: { value: "um texto que quebra", style: { wrap: true, align: "center", verticalAlign: "middle" } },
       G1: { value: "outra letra", style: { font: "Times New Roman", strike: true, verticalAlign: "top" } },
     };
-    const input: WorkbookInput = { version: 1, sheets: [{ name: "Teste & Cia", blocks: [], cells, columnWidths: { A: 30, B: 12.5 }, rowHeights: { 1: 45.5 }, merges: ["D1:F2", "A10:A12"], frozen: { rows: 1, cols: 2 } }] };
+    const input: WorkbookInput = { version: 1, sheets: [{ name: "Teste & Cia", blocks: [], cells, columnWidths: { A: 30, B: 12.5 }, rowHeights: { 1: 45.5 }, merges: ["D1:F2", "A10:A12"], frozen: { rows: 1, cols: 2 }, hidden: { rows: ["4", "7:8"], columns: ["B"] } }] };
     const compiled = compileWorkbook(input);
     if (!compiled.ok) throw new Error(JSON.stringify(compiled.problems));
     const { spec, losses } = await readSpreadsheet(await writeXlsx(compiled.workbook));
@@ -64,15 +65,14 @@ describe("ida e volta", () => {
     expect(spec.sheets[0]!.columnWidths).toMatchObject({ A: 30, B: 12.5 });
     // As células escondidas repetem o estilo da primeira, mas só a borda delas interessa.
     expect(spec.sheets[0]!.cells).toEqual(cells);
-    expect(spec.sheets[0]).toMatchObject({ rowHeights: { 1: 45.5 }, merges: ["D1:F2", "A10:A12"], frozen: { rows: 1, cols: 2 } });
+    expect(spec.sheets[0]).toMatchObject({ rowHeights: { 1: 45.5 }, merges: ["D1:F2", "A10:A12"], frozen: { rows: 1, cols: 2 }, hidden: { rows: ["4", "7:8"], columns: ["B"] } });
   });
 
   it("um projeto com tabela volta com os mesmos valores e fórmulas", async () => {
     const compiled = compileWorkbook(JSON.parse(await readFile(new URL("../../../exemplos/vendas.json", import.meta.url), "utf8")));
     if (!compiled.ok) throw new Error();
     const { spec, losses } = await readSpreadsheet(await writeXlsx(compiled.workbook));
-    // As linhas da tabela são cinza no arquivo, e as bordas livres são sempre pretas.
-    expect(losses.map(({ code }) => code)).toEqual(["appearance"]);
+    expect(losses).toEqual([]);
     const back = previewWorkbook(spec).sheets[0]!.cells.map(({ row, col, value }) => ({ row, col, value }));
     const original = compiled.workbook.sheets[0]!.cells.map(({ row, col, value }) => ({ row, col, value }));
     const order = (a: { row: number; col: number }, b: { row: number; col: number }) => a.row - b.row || a.col - b.col;
@@ -177,7 +177,7 @@ describe("células", () => {
       sheets: ['<sheetViews><sheetView><pane state="frozen"/></sheetView></sheetViews><sheetData><row r="1" hidden="1"><c r="A1"><v>1</v></c></row></sheetData><dataValidations><dataValidation/></dataValidations><extLst><ext><conditionalFormatting/></ext></extLst>'],
       extra: { "xl/vbaProject.bin": "" },
     });
-    expect(Object.keys(losses).sort()).toEqual(["dataValidation", "hidden", "macro"]);
+    expect(Object.keys(losses).sort()).toEqual(["dataValidation", "macro"]);
   });
 });
 
@@ -241,9 +241,43 @@ describe("formatos", () => {
       '<cellXfs><xf/><xf fontId="1" fillId="1" borderId="1"><alignment horizontal="right"/></xf><xf fontId="0" fillId="2" borderId="0"/></cellXfs><dxfs><dxf><font><b/></font></dxf></dxfs>';
     const { cells } = await read({ styles, sheets: ['<row r="1"><c r="A1" s="1"/><c r="B1" s="2"/></row>'] });
     expect(cells).toEqual({
-      A1: { style: { fontSize: 14, color: "#FFFFFF", fill: "#DAE3F3", borders: ["left", "bottom"], align: "right" } },
+      A1: { style: { fontSize: 14, color: "#FFFFFF", fill: "#DAE3F3", borders: ["left", "bottom"], borderLines: { bottom: { style: "double" } }, align: "right" } },
       B1: { style: { fill: "#FF0000" } },
     });
+  });
+});
+
+describe("filtros", () => {
+  const cells: Record<string, FreeCell> = {
+    A1: { value: "Região" }, B1: { value: "Data" }, C1: { value: "Total" },
+    A2: { value: "Norte" }, B2: { value: "2026-01-05", format: { type: "date" } }, C2: { value: 10 },
+    A3: { value: "Sul" }, B3: { value: "2026-01-06", format: { type: "date" } }, C3: { value: 20 },
+    A4: { value: "norte" }, B4: { value: "2026-01-06", format: { type: "date" } }, C4: { formula: "C2*3" },
+    B5: { value: "2026-01-05", format: { type: "date" } }, C5: { value: 40 },
+  };
+  const roundTrip = async (columns: Record<string, string[]>) => {
+    const compiled = compileWorkbook({ version: 1, sheets: [{ name: "Dados", blocks: [], cells, filter: { range: "A1:C5", columns } }] });
+    if (!compiled.ok) throw new Error(JSON.stringify(compiled.problems));
+    const { spec, losses } = await readSpreadsheet(await writeXlsx(compiled.workbook));
+    return { sheet: spec.sheets[0]!, losses, hidden: [...previewWorkbook(spec).sheets[0]!.hiddenRows] };
+  };
+
+  it("volta com as escolhas, inclusive datas e células vazias", async () => {
+    expect((await roundTrip({})).sheet.filter).toEqual({ range: "A1:C5", columns: {} });
+    const region = await roundTrip({ A: ["Norte", ""] });
+    expect(region).toMatchObject({ losses: [], hidden: [3], sheet: { filter: { range: "A1:C5", columns: { A: ["Norte", "norte", ""] } } } });
+    expect(region.sheet.hidden).toBeUndefined();
+    const both = await roundTrip({ A: ["norte"], B: ["05/01/2026"] });
+    expect(both).toMatchObject({ losses: [], hidden: [3, 5, 4], sheet: { filter: { columns: { A: ["Norte"], B: ["05/01/2026"] } } } });
+  });
+
+  it("sem saber refazer o filtro, mantém as linhas ocultas e avisa", async () => {
+    const row = (number: number, value: number, hidden = "") => `<row r="${number}"${hidden}><c r="A${number}"><v>${value}</v></c></row>`;
+    const { spec, losses } = await read({
+      sheets: [`<sheetData>${row(1, 0)}${row(2, 5)}${row(3, 5, ' hidden="1"')}</sheetData><autoFilter ref="A1:A3"><filterColumn colId="0"><top10 val="1"/></filterColumn></autoFilter>`],
+    });
+    expect(losses).toEqual({ autoFilter: 1 });
+    expect(spec.sheets[0]).toMatchObject({ hidden: { rows: ["3"] }, filter: { range: "A1:A3", columns: {} } });
   });
 });
 

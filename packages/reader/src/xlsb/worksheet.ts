@@ -57,8 +57,8 @@ export function readXlsbSheet(bytes: Uint8Array, context: FormulaContext): RawSh
         const height = reader.u16();
         reader.skip(1);
         const flags = reader.u8();
-        if (flags & 0x10) countFeature(sheet, "hiddenLine");
-        else if (flags & 0x20) sheet.rowHeights.set(row, height / 20);
+        if (flags & 0x10) sheet.hiddenRows.add(row);
+        if (flags & 0x20) sheet.rowHeights.set(row, height / 20);
         break;
       }
       case 1:
@@ -115,8 +115,8 @@ export function readXlsbSheet(bytes: Uint8Array, context: FormulaContext): RawSh
       case 60: {
         const [from, to, width] = [reader.u32(), reader.u32(), reader.u32()];
         reader.skip(4);
-        if (reader.u16() & 1) countFeature(sheet, "hiddenLine");
-        else sheet.columns.push({ from: from + 1, to: to + 1, width: width / 256 });
+        if (reader.u16() & 1) sheet.hiddenColumns.push({ from: from + 1, to: to + 1 });
+        if (width > 0) sheet.columns.push({ from: from + 1, to: to + 1, width: width / 256 });
         break;
       }
       case 176: {

@@ -7,15 +7,26 @@
     <link rel="stylesheet" href="/src/splash.css" />
   </head>
   <body>
-    <!-- Uma planilha em que a seleção anda até a célula com o nome do aplicativo. -->
-    <div class="sheet" aria-hidden="true">
-      <i class="row" style="--at: 1"></i><i class="row" style="--at: 2"></i><i class="row" style="--at: 3"></i><i class="row" style="--at: 4"></i><i class="row" style="--at: 5"></i>
-      <i class="col" style="--at: 1"></i><i class="col" style="--at: 2"></i><i class="col" style="--at: 3"></i><i class="col" style="--at: 4"></i>
-      <b class="letter" style="--at: 0">A</b><b class="letter" style="--at: 1">B</b><b class="letter" style="--at: 2">C</b><b class="letter" style="--at: 3">D</b>
-      <b class="number" style="--at: 1">1</b><b class="number" style="--at: 2">2</b><b class="number" style="--at: 3">3</b><b class="number" style="--at: 4">4</b>
-      <div class="selection"></div>
-    </div>
     <h1>xlsx-copilot</h1>
-    <footer><span>Abrindo…</span><span>Versão %VERSION%</span></footer>
+    <p>Versão %VERSION%</p>
+    <!-- Células que se enchem de baixo para cima e viram um gráfico. A última fica selecionada. -->
+    <div class="cells" aria-hidden="true">
+      <i style="--at: 0; --cells: 2"></i>
+      <i style="--at: 1; --cells: 3"></i>
+      <i style="--at: 2; --cells: 2"></i>
+      <i style="--at: 3; --cells: 4"></i>
+      <i style="--at: 4; --cells: 3"></i>
+      <i style="--at: 5; --cells: 4"></i>
+      <i style="--at: 6; --cells: 5"></i>
+      <i style="--at: 7; --cells: 4"></i>
+      <i style="--at: 8; --cells: 6"></i>
+      <i style="--at: 9; --cells: 5"></i>
+      <i style="--at: 10; --cells: 7"></i>
+      <i style="--at: 11; --cells: 6"></i>
+      <i style="--at: 12; --cells: 8"></i>
+      <b></b>
+    </div>
+    <!-- O andamento e o texto vêm de electron/splash.ts. -->
+    <footer role="status"></footer>
   </body>
 </html>

@@ -1,4 +1,5 @@
-import { formatAddress, isSameSheet, previewWorkbook, printSheetPrefix, type Position, type WorkbookSpec } from "@xlsx-copilot/core";
+import { formatAddress, isSameSheet, previewWorkbook, printSheetPrefix, toPortuguese, type Position, type PreviewSheet, type WorkbookSpec } from "@xlsx-copilot/core";
+import { flushSync } from "react-dom";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { MenuCommand } from "../shared/desktop-api.ts";
 import { createChartActions, type CopiedChart } from "./chart/chart-actions.ts";
@@ -6,33 +7,41 @@ import { ChartMenu } from "./chart/ChartMenu.tsx";
 import { findChartReferences } from "./chart/references.ts";
 import type { Look } from "./document/clip.ts";
 import { useConversions } from "./convert/useConversions.ts";
+import type { BorderLine } from "./document/style.ts";
 import { useDocument } from "./document/useDocument.ts";
 import { EditorInput } from "./editing/EditorInput.tsx";
 import { FormulaHelp } from "./editing/FormulaHelp.tsx";
 import { cycleReference, describeArea, findReferences, suggestFunctions } from "./editing/references.ts";
 import { useCellEditor, type EditorField } from "./editing/useCellEditor.ts";
-import { indexCells } from "./grid/cells.ts";
+import { indexCells, type SheetCells } from "./grid/cells.ts";
 import { Grid } from "./grid/Grid.tsx";
 import { measureText } from "./grid/measure.ts";
-import { createMetrics } from "./grid/metrics.ts";
-import { clampPosition, fitSelection, isOneCell, isWholeColumns, isWholeRows, jump, selectCell, selectLines, selectRange, step, stepInsideVisible, type Selection } from "./grid/selection.ts";
+import { createMetrics, pixelsToPoints, pixelsToWidth } from "./grid/metrics.ts";
+import { clampPosition, fitSelection, isOneCell, isWholeColumns, isWholeRows, jump, selectCell, selectLines, selectRange, step, stepInsideVisible, toShown, type Selection } from "./grid/selection.ts";
 import { DEFAULT_FONT_SIZE, fontFamilyOf, fontSizeOf, verticalAlignOf } from "./grid/text.ts";
 import { wrapLines } from "./grid/wrap.ts";
 import { Inspector } from "./inspector/Inspector.tsx";
 import { locateProblem, type ProblemLocation } from "./problems/locate.ts";
 import { ProblemPanel } from "./problems/ProblemPanel.tsx";
 import { ImportPanel } from "./project/ImportPanel.tsx";
+import { LoadingDialog } from "./project/LoadingDialog.tsx";
+import { SaveDialog } from "./project/SaveDialog.tsx";
+import { useFileDrop } from "./project/useFileDrop.ts";
 import { useProject, type ImportReport, type Notice } from "./project/useProject.ts";
-import { createSheetActions, type Copied } from "./sheet-actions.ts";
+import { createSheetActions, type Copied, type SheetActions } from "./sheet-actions.ts";
 import { ContextMenu } from "./shell/ContextMenu.tsx";
 import { FindBar } from "./shell/FindBar.tsx";
-import { FormatPicker } from "./shell/FormatPicker.tsx";
 import { FormulaBar } from "./shell/FormulaBar.tsx";
 import type { Anchor } from "./shell/Menu.tsx";
-import { Ribbon } from "./shell/Ribbon.tsx";
+import { Ribbon } from "./shell/ribbon/Ribbon.tsx";
 import { SheetTabs } from "./shell/SheetTabs.tsx";
+import { SizeDialog } from "./shell/SizeDialog.tsx";
+import { SortDialog } from "./shell/SortDialog.tsx";
+import { SplitDialog } from "./shell/SplitDialog.tsx";
 import { StatusBar, ZOOM } from "./shell/StatusBar.tsx";
 import { TitleBar } from "./shell/TitleBar.tsx";
+import { ToolPanel, type OpenPanel } from "./shell/ToolPanel.tsx";
+import { useTools, type DialogKind, type Tool, type ViewState } from "./shell/tools.ts";
 import { StartScreen } from "./start/StartScreen.tsx";
 
 const START = selectCell({ row: 1, col: 1 });
@@ -40,7 +49,40 @@ const ARROWS: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: 
 
 const ignore = () => undefined;
 
+/** As teclas que chamam o mesmo comando com ou sem Shift têm a letra só uma vez. */
+const TOOL_KEYS: Record<string, string> = {
+  b: "bold", i: "italic", u: "underline", d: "fillDown", r: "fillRight", g: "goTo",
+  Digit1: "formats", Digit5: "strike", Digit9: "hideRows", Digit0: "hideColumns", "shift+Digit9": "showRows",
+  "shift+l": "filter", ";": "date", "shift+:": "time", "shift+;": "time",
+};
+
 const FILE_KEYS: Record<string, MenuCommand> = { n: "new", o: "open", s: "save", e: "export" };
+
+type OpenDialog =
+  | { kind: "rowHeight" | "columnWidth"; value: number }
+  | { kind: "sort"; source: NonNullable<ReturnType<SheetActions["sortSource"]>> }
+  | { kind: "split"; source: NonNullable<ReturnType<SheetActions["splitSource"]>> };
+
+/** Onde abre um painel chamado pelo teclado, que não tem um botão por perto. */
+const centre = (): Anchor => ({ x: Math.max(window.innerWidth / 2 - 190, 0), y: 160 });
+
+/** Tira a célula ativa de uma linha que o filtro escondeu. */
+function leaveFiltered(selection: Selection, cells: SheetCells): Selection {
+  const { active, area } = selection;
+  if (!cells.filteredRows.has(active.row)) return selection;
+  if (isOneCell(selection, cells)) return selectCell(toShown(active, 1, 0, cells));
+  return { ...selection, active: stepInsideVisible(area, active, 1, 0, cells) };
+}
+
+/** A aba com as fórmulas escritas nas células, no lugar dos resultados. */
+function withFormulas(sheet: PreviewSheet): PreviewSheet {
+  return {
+    ...sheet,
+    cells: sheet.cells.map(({ format, ...cell }) =>
+      cell.formula === undefined ? { ...cell, ...(format && { format }) } : { ...cell, value: `=${toPortuguese(cell.formula)}`, style: { ...cell.style, align: "left" } },
+    ),
+  };
+}
 
 /** Junta as partes do aplicativo: o documento, a seleção, a edição e as barras. */
 export function App() {
@@ -55,14 +97,18 @@ export function App() {
   /** Cada aba lembra a própria seleção. */
   const [selections, setSelections] = useState<Record<number, Selection>>({});
   const [copied, setCopied] = useState<Copied | null>(null);
-  /** Onde o painel de formatos está aberto. */
-  const [formatAnchor, setFormatAnchor] = useState<Anchor | null>(null);
+  /** O painel de um comando: cores, bordas, filtro, símbolos. */
+  const [panel, setPanel] = useState<OpenPanel | null>(null);
+  const [borderLine, setBorderLine] = useState<BorderLine>({});
+  /** A janela de um comando, com o que ela precisa saber do momento em que abriu. */
+  const [dialog, setDialog] = useState<OpenDialog | null>(null);
   /** Conta os documentos abertos, para cada um começar com a grade no topo, e não na rolagem do anterior. */
   const [opened, setOpened] = useState(0);
   /** O gráfico selecionado. Um novo precisa aparecer na tela. */
   const [chosenChart, setChosenChart] = useState<{ sheet: number; id: string; isNew: boolean } | null>(null);
   const [copiedChart, setCopiedChart] = useState<CopiedChart | null>(null);
-  const [view, setView] = useState({ gridlines: true, panel: false, problems: false });
+  const [view, setView] = useState<ViewState>({ gridlines: true, formulaBar: true, panel: false, problems: false, formulas: false, sources: false, collapsed: false });
+  const changeView = (change: Partial<ViewState>) => setView((now) => ({ ...now, ...change }));
   const [findBar, setFindBar] = useState<"closed" | "find" | "replace">("closed");
   /** O pincel ligado: a aparência copiada e a seleção de onde ela veio. */
   const [painter, setPainter] = useState<{ looks: Look[][]; from: Selection } | null>(null);
@@ -75,6 +121,8 @@ export function App() {
   const [highlighted, setHighlighted] = useState(0);
   const cellInput = useRef<HTMLTextAreaElement>(null);
   const barInput = useRef<HTMLTextAreaElement>(null);
+  const nameBox = useRef<HTMLInputElement>(null);
+  const toolSearch = useRef<HTMLInputElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   /** Coluna em que o usuário começou a andar com Tab. Enter volta a ela, como no Excel. */
   const tabStart = useRef<number | null>(null);
@@ -86,7 +134,7 @@ export function App() {
   const cells = useMemo(() => indexCells(current), [current]);
   const sheetNames = useMemo(() => spec.sheets.map(({ name }) => name), [spec.sheets]);
   const chosen = selections[sheetIndex] ?? START;
-  const selection = useMemo(() => fitSelection(chosen, cells), [chosen, cells]);
+  const selection = useMemo(() => leaveFiltered(fitSelection(chosen, cells), cells), [chosen, cells]);
   const oneCell = isOneCell(selection, cells);
   const { active, area } = selection;
 
@@ -98,8 +146,8 @@ export function App() {
     [sheetIndex],
   );
   const focusGrid = useCallback(() => cellInput.current?.focus({ preventScroll: true }), []);
-  const closeFormats = useCallback(() => {
-    setFormatAnchor(null);
+  const closePanel = useCallback(() => {
+    setPanel(null);
     focusGrid();
   }, [focusGrid]);
   const changeZoom = (next: number) => setZoom(Math.round(Math.min(Math.max(next, ZOOM.min), ZOOM.max) * 10) / 10);
@@ -133,7 +181,11 @@ export function App() {
   const shownCells = useMemo(() => (shown === current ? cells : indexCells(shown)), [shown, current, cells]);
   const shownChoice = selections[shownIndex] ?? START;
   const shownSelection = useMemo(() => fitSelection(shownChoice, shownCells), [shownChoice, shownCells]);
-  const metrics = useMemo(() => createMetrics(shown, zoom), [shown, zoom]);
+  const showsFormulas = view.formulas;
+  // Só a grade vê as fórmulas como texto. O resto continua com os resultados.
+  const drawn = useMemo(() => (showsFormulas ? withFormulas(shown) : shown), [showsFormulas, shown]);
+  const drawnCells = useMemo(() => (drawn === shown ? shownCells : indexCells(drawn)), [drawn, shown, shownCells]);
+  const metrics = useMemo(() => createMetrics(drawn, zoom), [drawn, zoom]);
 
   const loadProject = useCallback(
     (next: WorkbookSpec) => {
@@ -149,7 +201,9 @@ export function App() {
     },
     [load],
   );
-  const { execute, name, unsaved } = useProject({ spec, onLoad: loadProject, onUndo: undo, onRedo: redo, onNotice: setNotice, onImport: setImported });
+  const { execute, name, unsaved, question, loading } = useProject({ spec, onLoad: loadProject, onUndo: undo, onRedo: redo, onNotice: setNotice, onImport: setImported });
+
+  const isDropping = useFileDrop((dropped) => editor.commit() && void execute({ dropped }));
 
   const conversions = useConversions();
 
@@ -175,12 +229,25 @@ export function App() {
     () => new Set(problems.flatMap(({ location: { sheet, cell } }) => (cell && sheet === shownIndex ? [formatAddress(cell)] : []))),
     [problems, shownIndex],
   );
-  const selectedCells = useMemo(() => (oneCell ? [] : cells.within(area)), [cells, area, oneCell]);
+  const selectedCells = useMemo(() => (oneCell ? [] : cells.within(area).filter(cells.isShown)), [cells, area, oneCell]);
+
+  // Uma edição pode fazer a linha deixar de atender ao filtro. Sem um aviso, pareceria que ela se perdeu.
+  const criteria = JSON.stringify(spec.sheets[sheetIndex]!.filter ?? null);
+  const lastFiltered = useRef({ sheetIndex, criteria, rows: cells.filteredRows });
+  useEffect(() => {
+    const before = lastFiltered.current;
+    lastFiltered.current = { sheetIndex, criteria, rows: cells.filteredRows };
+    if (before.sheetIndex !== sheetIndex || before.criteria !== criteria || before.rows === cells.filteredRows) return;
+    const gone = [...cells.filteredRows].filter((row) => !before.rows.has(row));
+    if (gone.length > 0) inform(gone.length === 1 ? `A linha ${gone[0]} não atende mais ao filtro e foi escondida.` : `${gone.length} linhas não atendem mais ao filtro e foram escondidas.`);
+  }, [sheetIndex, criteria, cells, inform]);
 
   const { latest: latestEditing } = editor;
+  // Uma janela aberta prende o foco. Quando ela fecha, o teclado volta para a planilha.
+  const isWaiting = Boolean(question) || Boolean(loading);
   useEffect(() => {
-    if (!latestEditing.current && start === "closed") focusGrid();
-  }, [focusGrid, latestEditing, opened, shownIndex, start]);
+    if (!latestEditing.current && start === "closed" && !isWaiting) focusGrid();
+  }, [focusGrid, latestEditing, opened, shownIndex, start, isWaiting]);
   // Um aviso some sozinho; um erro também, mas dá tempo de ler.
   useEffect(() => {
     if (!notice) return;
@@ -192,12 +259,16 @@ export function App() {
 
   const suggestions = useMemo(() => (editing ? suggestFunctions(editing.text, editor.caret) : null), [editing, editor.caret]);
   const names = suggestions?.names ?? [];
+  /** A fórmula da célula selecionada, quando é para mostrar de onde vêm os dados dela. */
+  const sourceFormula = view.sources && actions.activeCell?.formula !== undefined ? actions.editTextAt(active) : null;
   const references = useMemo(
     () =>
       editing
         ? findReferences(editing.text).filter(({ sheet: name }) => (name === null ? !isPeeking : isSameSheet(name, sheetNames[shownIndex]!)))
-        : findChartReferences(preview.sheets[sheetIndex]!.charts.find(({ id }) => id === selectedChart), sheetNames[shownIndex]!),
-    [editing, isPeeking, sheetNames, shownIndex, preview, sheetIndex, selectedChart],
+        : selectedChart === null && sourceFormula !== null
+          ? findReferences(sourceFormula).filter(({ sheet: name }) => name === null || isSameSheet(name, sheetNames[shownIndex]!))
+          : findChartReferences(preview.sheets[sheetIndex]!.charts.find(({ id }) => id === selectedChart), sheetNames[shownIndex]!),
+    [editing, isPeeking, sheetNames, shownIndex, preview, sheetIndex, selectedChart, sourceFormula],
   );
 
   const startEditing = (field: EditorField = "cell") => {
@@ -214,6 +285,16 @@ export function App() {
     setPeeked(null);
     editor.start(text, actions.editTextAt(active), field === "cell" ? "enter" : "edit", field);
     editor.moveCaret(caret);
+  };
+  /** Escreve na célula como se fosse digitado, para poder continuar ou desistir com Esc. */
+  const type = (text: string) => {
+    focusGrid();
+    startTyping("cell")(text, text.length);
+    editor.placeCaret(text.length);
+  };
+  const typeSymbol = (symbol: string) => {
+    if (actions.activeCell?.formula !== undefined) return inform("A célula tem uma fórmula. Escolha outra para o símbolo, ou edite a fórmula com F2.");
+    type(actions.editTextAt(active) + symbol);
   };
   const move = (position: Position) => select(selectCell(clampPosition(position)));
 
@@ -314,7 +395,7 @@ export function App() {
     if (arrow && !ctrl && !event.altKey) return (charts.nudge(arrow[0], arrow[1]), true);
     if (event.key === "Delete" || event.key === "Backspace") return (charts.remove(), true);
     if (event.key === "Escape") return (setChosenChart(null), true);
-    if (event.key === "Enter") return (setView({ ...view, panel: true }), true);
+    if (event.key === "Enter") return (changeView({ panel: true }), true);
     if (ctrl && event.key.toLowerCase() === "d") return (charts.duplicate(), true);
     return false;
   };
@@ -326,7 +407,8 @@ export function App() {
     const from = shiftKey ? selection.head : active;
     const go = (position: Position) => {
       tabStart.current = null;
-      const next = clampPosition(position);
+      const down = Math.sign(position.row - from.row) || 1;
+      const next = toShown(clampPosition(position), down, Math.sign(position.col - from.col) || 1, cells);
       select(shiftKey ? selectRange(active, next) : selectCell(next));
       return true;
     };
@@ -335,7 +417,7 @@ export function App() {
       const [rows, cols] = arrow;
       if (shiftKey && isWholeColumns(area) && cols !== 0) return (select(selectLines("col", active.col, clampPosition({ row: 1, col: selection.head.col + cols }).col)), true);
       if (shiftKey && isWholeRows(area) && rows !== 0) return (select(selectLines("row", active.row, clampPosition({ row: selection.head.row + rows, col: 1 }).row)), true);
-      return go(ctrl ? jump(from, rows, cols, cells.isFilled, cells.used) : step(from, rows, cols, cells));
+      return go(ctrl ? jump(from, rows, cols, cells) : step(from, rows, cols, cells));
     }
     const pageRows = Math.max(Math.floor((scroller.current?.clientHeight ?? 600) / metrics.rows.sizeOf(active.row)) - 3, 1);
     switch (key) {
@@ -372,32 +454,21 @@ export function App() {
     if (event.altKey && !ctrl && (key === "=" || event.code === "Equal")) return (actions.autoSum("SUM"), true);
     // AltGr chega como Ctrl+Alt e serve para digitar símbolos.
     if (!ctrl || event.altKey) return false;
-    const { activeCell } = actions;
+    const shift = shiftKey ? "shift+" : "";
+    const tool = TOOL_KEYS[shift + key.toLowerCase()] ?? TOOL_KEYS[shift + event.code];
+    if (tool) return (toolsById[tool]!.run(centre()), true);
     switch (key.toLowerCase()) {
       case "a":
         return (actions.selectRegion(), true);
-      case "b":
-        return (actions.styleCells({ bold: !(activeCell?.style?.bold ?? ["title", "header", "summary"].includes(activeCell?.role ?? "")) }), true);
-      case "i":
-        return (actions.styleCells({ italic: !activeCell?.style?.italic }), true);
-      case "u":
-        return (actions.styleCells({ underline: !activeCell?.style?.underline }), true);
-      case "1":
-        return (setFormatAnchor({ x: Math.max(window.innerWidth / 2 - 190, 0), y: 160 }), true);
-      case "5":
-        return (actions.styleCells({ strike: activeCell?.style?.strike ? null : true }), true);
-      case "d":
-        return (actions.repeat("row"), true);
-      case "r":
-        return (actions.repeat("col"), true);
       case "t":
         if (!actions.table) actions.createTable();
         return true;
-      case ";": {
-        const [year, month, day] = new Date().toLocaleDateString("sv-SE").split("-");
-        startTyping("cell")(`${day}/${month}/${year}`, 10);
+      case "v":
+        if (!shiftKey) return false;
+        // Sem nada copiado daqui, o texto de fora já vem sem formatação.
+        if (actions.canPasteSpecial) actions.pasteSpecial("values");
+        else editClipboard("paste");
         return true;
-      }
       case "+":
       case "=":
         return (actions.insertLines(isWholeColumns(area) ? "col" : "row"), true);
@@ -416,39 +487,18 @@ export function App() {
     if (isHandled) event.preventDefault();
   };
 
-  const onWindowKey = useEffectEvent((event: globalThis.KeyboardEvent) => {
-    if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey) return;
-    const key = event.key.toLowerCase();
-    // Na tela inicial, a planilha está escondida: só valem os atalhos de arquivo.
-    if (start !== "closed" && !(key in FILE_KEYS)) return;
-    const isUndo = key === "z" && !event.shiftKey;
-    if (isUndo || key === "y" || key === "z") {
-      // Impede o desfazer do próprio campo de texto, que brigaria com o nosso.
-      event.preventDefault();
-      if (isUndo) undo();
-      else redo();
-    } else if (key in FILE_KEYS) {
-      // Com o evento cancelado, o atalho igual do menu do aplicativo não dispara.
-      event.preventDefault();
-      if (editor.commit()) void execute(event.shiftKey && key === "s" ? "saveAs" : FILE_KEYS[key]!);
-    } else if (key === "f" || key === "h") {
-      event.preventDefault();
-      if (editor.commit()) setFindBar(key === "f" ? "find" : "replace");
-    }
-  });
-  useEffect(() => {
-    const listener = (event: globalThis.KeyboardEvent) => onWindowKey(event);
-    window.addEventListener("keydown", listener);
-    return () => window.removeEventListener("keydown", listener);
-  }, []);
-
   // Navegação
 
+  /** Quem precisa de um campo da barra de fórmulas precisa dela na tela já. */
+  const showFormulaBar = () => {
+    if (!view.formulaBar) flushSync(() => changeView({ formulaBar: true }));
+  };
   const selectSheet = (index: number) => {
     if (index < 0 || index >= spec.sheets.length) return;
     if (editor.canPoint()) {
       // O campo da célula some junto com a aba, então a digitação segue na barra de fórmulas.
       const { caret } = editor;
+      showFormulaBar();
       barInput.current!.focus();
       editor.placeCaret(caret);
       setPeeked(index);
@@ -492,6 +542,104 @@ export function App() {
     window.desktop.edit(action);
   };
 
+  /** O maior zoom em que a seleção cabe inteira na tela. */
+  const zoomToSelection = () => {
+    const box = scroller.current;
+    if (!box) return;
+    const last = { row: Math.min(area.bottom, Math.max(cells.used.bottom, area.top)), col: Math.min(area.right, Math.max(cells.used.right, area.left)) };
+    const width = metrics.cols.endOf(last.col) - metrics.cols.startOf(area.left);
+    const height = metrics.rows.endOf(last.row) - metrics.rows.startOf(area.top);
+    // Os cabeçalhos das linhas e das colunas ocupam uma parte.
+    changeZoom(Math.floor(Math.min((box.clientWidth - 60) / width, (box.clientHeight - 40) / height) * zoom * 10) / 10);
+  };
+  const openDialog = (kind: DialogKind) => {
+    if (!editor.commit()) return;
+    if (kind === "sort") {
+      const source = actions.sortSource();
+      if (source) setDialog({ kind, source });
+    } else if (kind === "split") {
+      const source = actions.splitSource();
+      if (source) setDialog({ kind, source });
+    } else if (kind === "rowHeight") setDialog({ kind, value: current.rowHeights.get(active.row) ?? pixelsToPoints(Math.round(metrics.rows.sizeOf(active.row) / zoom)) });
+    else setDialog({ kind, value: current.columnWidths.get(active.col) ?? pixelsToWidth(Math.round(metrics.cols.sizeOf(active.col) / zoom)) });
+  };
+  const closeDialog = () => {
+    setDialog(null);
+    focusGrid();
+  };
+
+  const { all: tools, places } = useTools({
+    actions,
+    charts,
+    view,
+    onView: changeView,
+    zoom,
+    onZoom: changeZoom,
+    onZoomToSelection: zoomToSelection,
+    onFullScreen: () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
+    isPainting: painter !== null,
+    onPainter: () => editor.commit() && setPainter(painter ? null : { looks: actions.copyLooks(), from: selection }),
+    onEdit: editClipboard,
+    onFile: (command) => {
+      if (command === "undo") undo();
+      else if (command === "redo") redo();
+      else if (editor.commit()) void execute(command);
+    },
+    canExport: problems.length === 0,
+    canUndo,
+    canRedo,
+    onFind: (replaces) => editor.commit() && setFindBar(replaces ? "replace" : "find"),
+    onGoTo: () => {
+      showFormulaBar();
+      nameBox.current?.focus();
+    },
+    onAddSheet: addSheet,
+    onPanel: (kind, anchor) => editor.commit() && setPanel({ kind, anchor }),
+    onDialog: openDialog,
+    onType: (text) => {
+      if (!editor.latest.current) type(text);
+    },
+  });
+  const toolsById: Record<string, Tool> = tools;
+
+  const onWindowKey = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    if (event.defaultPrevented) return;
+    const windowTool = event.key === "F11" ? tools.fullScreen : event.key === "F1" && event.ctrlKey ? tools.collapse : null;
+    if (windowTool && start === "closed") {
+      event.preventDefault();
+      return windowTool.run(centre());
+    }
+    if (event.altKey && !event.ctrlKey && event.key.toLowerCase() === "q" && start === "closed") {
+      event.preventDefault();
+      if (editor.commit()) toolSearch.current?.focus();
+      return;
+    }
+    if ( !(event.ctrlKey || event.metaKey) || event.altKey) return;
+    const key = event.key.toLowerCase();
+    // Na tela inicial, a planilha está escondida: só valem os atalhos de arquivo.
+    if (start !== "closed" && !(key in FILE_KEYS)) return;
+    const isUndo = key === "z" && !event.shiftKey;
+    if (isUndo || key === "y" || key === "z") {
+      // Impede o desfazer do próprio campo de texto, que brigaria com o nosso.
+      event.preventDefault();
+      if (isUndo) undo();
+      else redo();
+    } else if (key in FILE_KEYS) {
+      // Com o evento cancelado, o atalho igual do menu do aplicativo não dispara.
+      event.preventDefault();
+      if (editor.commit()) void execute(event.shiftKey && key === "s" ? "saveAs" : FILE_KEYS[key]!);
+    } else if (key === "f" || key === "h") {
+      event.preventDefault();
+      if (editor.commit()) setFindBar(key === "f" ? "find" : "replace");
+    }
+  });
+  useEffect(() => {
+    const listener = (event: globalThis.KeyboardEvent) => onWindowKey(event);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
+
+  const listed = current.filter ? actions.lastFilteredRow() - current.filter.area.top : 0;
   const { activeCell, target } = actions;
   const fontSize = (activeCell ? fontSizeOf(activeCell) : DEFAULT_FONT_SIZE) * (4 / 3) * zoom;
   const fontFamily = fontFamilyOf(activeCell?.style);
@@ -508,69 +656,68 @@ export function App() {
   return (
     <>
       <div className="app" inert={start !== "closed"}>
-        <TitleBar name={name} unsaved={unsaved} canUndo={canUndo} canRedo={canRedo} onSave={() => void execute("save")} onUndo={undo} onRedo={redo} />
-        <Ribbon
-          actions={actions}
-          charts={charts}
-          onFile={() => editor.commit() && setStart("open")}
-          onExport={() => void execute("export")}
-          canExport={problems.length === 0}
-          onEdit={editClipboard}
-          onFormat={(anchor) => editor.commit() && setFormatAnchor(anchor)}
-          onFind={() => editor.commit() && setFindBar("find")}
-          onReplace={() => editor.commit() && setFindBar("replace")}
-          isPainting={painter !== null}
-          onPainter={() => editor.commit() && setPainter(painter ? null : { looks: actions.copyLooks(), from: selection })}
-          onAddSheet={addSheet}
-          onLeave={focusGrid}
-          view={view}
-          onView={(change) => setView({ ...view, ...change })}
-          onZoom={changeZoom}
-        />
-        {formatAnchor && (
-          <FormatPicker
-            anchor={formatAnchor}
-            cell={actions.activeCell}
-            onApply={actions.formatCells}
-            onClose={closeFormats}
+        <TitleBar name={name} unsaved={unsaved} tools={tools} places={places} searchRef={toolSearch} onLeave={focusGrid} />
+        <Ribbon tools={tools} actions={actions} charts={charts} view={view} onFile={() => editor.commit() && setStart("open")} onLeave={focusGrid} />
+        {panel && <ToolPanel panel={panel} actions={actions} line={borderLine} onLine={setBorderLine} onSymbol={typeSymbol} onClose={closePanel} />}
+        {(dialog?.kind === "rowHeight" || dialog?.kind === "columnWidth") && (
+          <SizeDialog
+            title={dialog.kind === "rowHeight" ? "Altura da linha" : "Largura da coluna"}
+            label={dialog.kind === "rowHeight" ? "Altura, em pontos" : "Largura, em caracteres"}
+            value={dialog.value}
+            max={dialog.kind === "rowHeight" ? 409 : 255}
+            onApply={(size) => (dialog.kind === "rowHeight" ? actions.resizeRows(actions.selectedLines("row"), size) : actions.resizeColumns(actions.selectedLines("col"), size))}
+            onClose={closeDialog}
           />
         )}
-        <FormulaBar
-          address={oneCell ? formatAddress(active) : describeArea(area)}
-          editing={editing !== null}
-          onGoTo={actions.goTo}
-          onCancel={() => {
-            editor.cancel();
-            focusGrid();
-          }}
-          onConfirm={() => editor.commit() && focusGrid()}
-          onInsertFunction={() => {
-            if (editor.latest.current) return;
-            startTyping("cell")("=", 1);
-            editor.placeCaret(1);
-          }}
-          onLeave={focusGrid}
-        >
-          <EditorInput
-            {...inputProps}
-            field="bar"
-            inputRef={barInput}
-            className="formula-input"
-            aria-label="Barra de fórmulas"
-            idleText={actions.editTextAt(active)}
-            onStart={startTyping("bar")}
-            onFocus={(event) => {
-              const at = event.currentTarget.selectionStart ?? 0;
-              if (editor.latest.current) editor.setField("bar");
-              else {
-                const text = actions.editTextAt(active);
-                setPeeked(null);
-                editor.start(text, text, "edit", "bar");
-              }
-              editor.moveCaret(at);
-            }}
+        {dialog?.kind === "sort" && (
+          <SortDialog columns={dialog.source.columns} current={dialog.source.current} onSort={(keys) => actions.sortRows(dialog.source.part, keys)} onClose={closeDialog} />
+        )}
+        {dialog?.kind === "split" && (
+          <SplitDialog
+            texts={dialog.source.texts}
+            col={dialog.source.col}
+            overwrites={(parts) => actions.splitOverwrites(dialog.source, parts)}
+            onSplit={(separator) => actions.splitColumn(dialog.source, separator)}
+            onClose={closeDialog}
           />
-        </FormulaBar>
+        )}
+        {view.formulaBar && (
+          <FormulaBar
+            nameRef={nameBox}
+            address={oneCell ? formatAddress(active) : describeArea(area)}
+            editing={editing !== null}
+            onGoTo={actions.goTo}
+            onCancel={() => {
+              editor.cancel();
+              focusGrid();
+            }}
+            onConfirm={() => editor.commit() && focusGrid()}
+            onInsertFunction={() => {
+              if (!editor.latest.current) type("=");
+            }}
+            onLeave={focusGrid}
+          >
+            <EditorInput
+              {...inputProps}
+              field="bar"
+              inputRef={barInput}
+              className="formula-input"
+              aria-label="Barra de fórmulas"
+              idleText={actions.editTextAt(active)}
+              onStart={startTyping("bar")}
+              onFocus={(event) => {
+                const at = event.currentTarget.selectionStart ?? 0;
+                if (editor.latest.current) editor.setField("bar");
+                else {
+                  const text = actions.editTextAt(active);
+                  setPeeked(null);
+                  editor.start(text, text, "edit", "bar");
+                }
+                editor.moveCaret(at);
+              }}
+            />
+          </FormulaBar>
+        )}
         {notice?.kind === "error" && (
           <div className="message-bar" role="alert">
             <span>{notice.text}</span>
@@ -595,8 +742,8 @@ export function App() {
           )}
           <Grid
             key={`${opened}:${shownIndex}`}
-            sheet={shown}
-            cells={shownCells}
+            sheet={drawn}
+            cells={drawnCells}
             metrics={metrics}
             gridlines={view.gridlines}
             selection={shownSelection}
@@ -620,6 +767,7 @@ export function App() {
             onFillDown={isPeeking ? ignore : actions.fillDown}
             onResizeColumns={isPeeking ? ignore : actions.resizeColumns}
             onResizeRows={isPeeking ? ignore : actions.resizeRows}
+            onFilter={(col, anchor) => !isPeeking && editor.commit() && setPanel({ kind: "filter", anchor, col })}
             onContextMenu={isPeeking ? ignore : setMenu}
             onZoom={(direction) => changeZoom(zoom + direction * ZOOM.step)}
             charts={{
@@ -633,7 +781,7 @@ export function App() {
                 return true;
               },
               onPlace: charts.place,
-              onOpen: () => setView({ ...view, panel: true }),
+              onOpen: () => changeView({ panel: true }),
             }}
             copied={copied?.sheet === shownIndex ? copied.area : null}
             references={references}
@@ -705,7 +853,7 @@ export function App() {
               run={run}
               runAndFollow={(command, _block, mergeKey) => run(command, mergeKey)}
               onSelectCell={(position) => select(selectCell(position))}
-              onClose={() => setView({ ...view, panel: false })}
+              onClose={() => changeView({ panel: false })}
             />
           )}
         </main>
@@ -715,7 +863,7 @@ export function App() {
             truncated={preview.truncated}
             sheetNames={sheetNames}
             onSelect={goToProblem}
-            onClose={() => setView({ ...view, problems: false })}
+            onClose={() => changeView({ problems: false })}
           />
         )}
         {imported && imported.losses.length > 0 && (
@@ -740,8 +888,9 @@ export function App() {
           mode={!editing ? (painter ? "Selecione onde aplicar a aparência" : copied ? "Escolha o destino e cole" : "Pronto") : editing.pointed ? "Aponte" : editing.mode === "enter" ? "Digite" : "Edite"}
           notice={notice?.kind === "info" ? notice.text : null}
           cells={selectedCells}
+          filtered={view.formulas || !current.filter || Object.keys(actions.filterCriteria).length === 0 ? null : { shown: listed - current.filter.hiddenRows.size, total: listed }}
           problems={problems.length}
-          onShowProblems={() => setView({ ...view, problems: !view.problems })}
+          onShowProblems={() => changeView({ problems: !view.problems })}
           zoom={zoom}
           onZoom={changeZoom}
           onLeave={focusGrid}
@@ -762,7 +911,7 @@ export function App() {
             anchor={menu}
             charts={charts}
             onEdit={editClipboard}
-            onProperties={() => setView({ ...view, panel: true })}
+            onProperties={() => changeView({ panel: true })}
             onClose={() => {
               setMenu(null);
               focusGrid();
@@ -772,10 +921,9 @@ export function App() {
         {menu && !charts.current && (
           <ContextMenu
             anchor={menu}
-            actions={actions}
+            tools={tools}
             whole={isWholeRows(area) ? "row" : isWholeColumns(area) ? "col" : null}
-            onEdit={editClipboard}
-            onProperties={() => setView({ ...view, panel: true })}
+            isTable={actions.table !== null}
             onClose={() => {
               setMenu(null);
               focusGrid();
@@ -799,6 +947,9 @@ export function App() {
           onClose={() => setStart("closed")}
         />
       )}
+      {isDropping && <div className="drop-target">Solte para abrir</div>}
+      {loading && <LoadingDialog {...loading} />}
+      {question && <SaveDialog {...question} />}
     </>
   );
 

@@ -6,7 +6,7 @@ import { child, isTrue, readXml, type Attributes, type XmlNode } from "./xml.ts"
 export interface ReadStyle {
   style?: CellStyle;
   number: ReadFormat;
-  /** Tem bordas grossas ou coloridas, que não guardamos. */
+  /** Tem um traçado de borda que trocamos pelo mais parecido. */
   isSimplified: boolean;
 }
 
@@ -19,18 +19,59 @@ const HORIZONTAL: Record<string, CellStyle["align"]> = { left: "left", center: "
 const VERTICAL: Record<string, CellStyle["verticalAlign"]> = { top: "top", center: "middle" };
 const SIDES = ["top", "right", "bottom", "left"] as const;
 
+type Side = (typeof SIDES)[number];
+type LineStyle = NonNullable<NonNullable<NonNullable<CellStyle["borderLines"]>[Side]>["style"]>;
+
+/** Os traçados do arquivo. Os mistos, de traço e ponto, viram o tracejado. */
+const LINE_STYLES: Record<string, { style: LineStyle; isExact: boolean }> = {
+  thin: { style: "thin", isExact: true },
+  medium: { style: "medium", isExact: true },
+  thick: { style: "thick", isExact: true },
+  dashed: { style: "dashed", isExact: true },
+  dotted: { style: "dotted", isExact: true },
+  double: { style: "double", isExact: true },
+  hair: { style: "dotted", isExact: false },
+  mediumDashed: { style: "dashed", isExact: false },
+  dashDot: { style: "dashed", isExact: false },
+  mediumDashDot: { style: "dashed", isExact: false },
+  dashDotDot: { style: "dashed", isExact: false },
+  mediumDashDotDot: { style: "dashed", isExact: false },
+  slantDashDot: { style: "dashed", isExact: false },
+};
+
+export interface ReadBorder {
+  side: Side;
+  /** O nome do traçado no arquivo. */
+  line: string;
+  color: string | undefined;
+}
+
+/** Passa as bordas para os nossos termos. Uma linha fina e preta é o padrão, e não precisa ser descrita. */
+export function toBorders(found: readonly ReadBorder[]): { style: Pick<CellStyle, "borders" | "borderLines">; isSimplified: boolean } {
+  const lines: NonNullable<CellStyle["borderLines"]> = {};
+  let isSimplified = false;
+  for (const { side, line, color } of found) {
+    const { style, isExact } = LINE_STYLES[line] ?? { style: "thin", isExact: false };
+    if (!isExact) isSimplified = true;
+    const isColored = color !== undefined && color !== "#000000";
+    if (style !== "thin" || isColored) lines[side] = { ...(style !== "thin" && { style }), ...(isColored && { color }) };
+  }
+  return { style: { ...(found.length > 0 && { borders: found.map(({ side }) => side) }), ...(Object.keys(lines).length > 0 && { borderLines: lines }) }, isSimplified };
+}
+
 /** Lê `styles.xml`. A posição na lista é o número que as células citam. */
 export function readStyles(source: string | null, theme: readonly string[]): ReadStyle[] {
   if (!source) return [];
   const formats = new Map<number, string>();
   const fonts: CellStyle[] = [];
   const fills: (string | undefined)[] = [];
-  const borders: NonNullable<CellStyle["borders"]>[] = [];
-  const simplifiedBorders = new Set<number>();
+  const borders: ReadBorder[][] = [];
   const styles: ReadStyle[] = [];
   // As mesmas marcas aparecem em outras partes do arquivo, como na formatação condicional.
   let section = "";
   let isSolid = false;
+  /** A cor vem logo depois do lado dela. A da diagonal, que não temos, não pode ir para outro. */
+  let openSide = false;
 
   readXml(source, {
     open(name, attributes) {
@@ -52,16 +93,17 @@ export function readStyles(source: string | null, theme: readonly string[]): Rea
         const side = SIDES.find((side) => side === name);
         const { style = "none" } = side ? attributes() : {};
         if (side && style !== "none") {
-          borders.at(-1)!.push(side);
-          if (style !== "thin") simplifiedBorders.add(borders.length - 1);
+          borders.at(-1)!.push({ side, line: style, color: undefined });
         }
-        if (name === "color" && (readColor(attributes(), theme) ?? "#000000") !== "#000000") simplifiedBorders.add(borders.length - 1);
+        openSide = side ? style !== "none" : name === "color" && openSide;
+        const last = borders.at(-1)?.at(-1);
+        if (name === "color" && openSide && last) last.color = readColor(attributes(), theme);
       } else if (section === "cellXfs" && name === "xf") {
         const { numFmtId, fontId, fillId, borderId } = attributes();
         const fill = fills[Number(fillId)];
-        const sides = borders[Number(borderId)] ?? [];
-        const style: CellStyle = { ...fonts[Number(fontId)], ...(fill && { fill }), ...(sides.length > 0 && { borders: sides }) };
-        styles.push({ ...(Object.keys(style).length > 0 && { style }), number: readNumberFormat(Number(numFmtId), formats), isSimplified: simplifiedBorders.has(Number(borderId)) });
+        const { style: edges, isSimplified } = toBorders(borders[Number(borderId)] ?? []);
+        const style: CellStyle = { ...fonts[Number(fontId)], ...(fill && { fill }), ...edges };
+        styles.push({ ...(Object.keys(style).length > 0 && { style }), number: readNumberFormat(Number(numFmtId), formats), isSimplified });
       } else if (section === "cellXfs" && name === "alignment") {
         const { horizontal = "", vertical = "", wrapText } = attributes();
         const current = styles.at(-1);

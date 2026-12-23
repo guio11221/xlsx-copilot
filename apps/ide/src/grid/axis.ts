@@ -40,6 +40,13 @@ export class Axis {
     return this.startOf(index) + this.sizeOf(index);
   }
 
+  /** As linhas ou colunas de um trecho, sem as ocultas, que têm tamanho zero. */
+  shown(from: number, to: number): number[] {
+    const found: number[] = [];
+    for (let index = Math.max(from, 1); index <= to; index++) if (this.sizeOf(index) > 0) found.push(index);
+    return found;
+  }
+
   /** Qual linha ou coluna está em uma posição. */
   at(pixel: number): number {
     let low = 1;

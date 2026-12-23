@@ -10,6 +10,7 @@ import { analyzeCharts, type AnalyzedChart } from "./charts.ts";
 import { analyzeMerges } from "./merges.ts";
 import { checkSheetNames } from "./sheet-names.ts";
 import { resolveSummary, type SummaryTarget } from "./summary.ts";
+import { analyzeFilter, analyzeHidden, type AnalyzedFilter } from "./visibility.ts";
 import { analyzeTable, type TableFormulas } from "./table.ts";
 
 /** Uma aba entendida: fórmulas interpretadas, resumos ligados e blocos posicionados. */
@@ -26,6 +27,9 @@ export interface AnalyzedSheet {
   rowHeights: Map<number, number>;
   merges: Area[];
   frozen: { rows: number; cols: number };
+  hiddenRows: Set<number>;
+  hiddenColumns: Set<number>;
+  filter: AnalyzedFilter | null;
   charts: AnalyzedChart[];
 }
 
@@ -111,7 +115,10 @@ export function analyzeWorkbook(spec: WorkbookSpec, problems: ProblemList): Anal
     for (const cell of found) formulaCells.push(cell);
     const charts = analyzeCharts(sheet.charts ?? [], sheetIndex, sheetPath, findSheet, chartPoints, problems);
     const frozen = sheet.frozen ?? { rows: 0, cols: 0 };
-    return { name: sheet.name, formulas, targets, placements, cells, columnWidths, rowHeights, merges, frozen, charts };
+    const hiddenRows = analyzeHidden(sheet, "row", sheetPath, problems);
+    const hiddenColumns = analyzeHidden(sheet, "col", sheetPath, problems);
+    const filter = analyzeFilter(sheet, sheetPath, problems);
+    return { name: sheet.name, hiddenRows, hiddenColumns, filter, formulas, targets, placements, cells, columnWidths, rowHeights, merges, frozen, charts };
   });
   return { sheets, formulas: sortFormulas(formulaCells, spec, findSheet, problems), findSheet };
 }

@@ -20,7 +20,7 @@ import { editCharts, mapChartRanges, type ChartCommand } from "./charts.ts";
 import type { ClipCell, Look } from "./clip.ts";
 import { EditError } from "./edit-error.ts";
 import { SheetEditor, type Axis } from "./sheet-editor.ts";
-import type { StyleChange } from "./style.ts";
+import type { BorderKind, BorderLine, StyleChange } from "./style.ts";
 import { editTable, type TableCommand } from "./table.ts";
 
 /** Um bloco dentro do documento. */
@@ -43,8 +43,14 @@ type SheetCommand =
   | { type: "moveSheet"; sheet: number; to: number }
   | { type: "duplicateSheet"; sheet: number };
 
-/** Edições na grade, que valem para células livres e tabelas. Uma impossível lança `EditError`. */
-type GridCommand =
+/**
+ * Edições na grade, que valem para células livres e tabelas. Uma impossível
+ * lança `EditError`. `skipped` são as linhas que o filtro esconde, e que uma
+ * edição de várias células não pode alterar sem a pessoa ver.
+ */
+type GridCommand = GridEdit & { skipped?: ReadonlySet<number> };
+
+type GridEdit =
   /** Grava textos a partir de uma célula, como se fossem digitados. */
   | { type: "writeTexts"; sheet: number; at: Position; texts: string[][] }
   /**
@@ -59,7 +65,7 @@ type GridCommand =
   | { type: "clearContents"; sheet: number; area: Area }
   | { type: "clearStyles"; sheet: number; area: Area }
   | { type: "styleCells"; sheet: number; area: Area; change: StyleChange }
-  | { type: "setBorders"; sheet: number; area: Area; kind: "all" | "outer" | "bottom" | "none" }
+  | { type: "setBorders"; sheet: number; area: Area; kind: BorderKind; line?: BorderLine }
   | { type: "formatCells"; sheet: number; area: Area; format: NumericFormat | null }
   | { type: "insertLines" | "deleteLines"; sheet: number; axis: Axis; at: number; count: number }
   /** Largura em caracteres. `null` volta à automática. */
@@ -70,6 +76,13 @@ type GridCommand =
   | { type: "mergeCells"; sheet: number; area: Area; mode: "all" | "center" | "across" }
   | { type: "unmergeCells"; sheet: number; area: Area }
   | { type: "setFrozen"; sheet: number; rows: number; cols: number }
+  | { type: "setHidden"; sheet: number; axis: Axis; from: number; to: number; hidden: boolean }
+  /** Cria o filtro, com os títulos na primeira linha da área, ou o tira. */
+  | { type: "setFilter"; sheet: number; area: Area | null }
+  /** Os textos que uma coluna do filtro mostra. `null` mostra todos. */
+  | { type: "filterColumn"; sheet: number; col: number; texts: string[] | null }
+  /** Volta a mostrar tudo, sem tirar o filtro. */
+  | { type: "clearFilter"; sheet: number }
   | { type: "createTable"; sheet: number; area: Area }
   | ({ type: "convertToRange"; cells: (Position & ClipCell & { header: boolean })[] } & BlockRef)
   | ({ type: "toggleTotals" } & BlockRef)
@@ -121,7 +134,7 @@ export function applyCommand(spec: WorkbookSpec, command: Command): WorkbookSpec
     }
     case "writeClip": {
       const { movedFrom, at, cells, merges } = command;
-      if (!movedFrom) return editSheet(spec, command.sheet, (editor) => editor.writeClip(at, cells, merges));
+      if (!movedFrom) return editSheet(spec, command.sheet, (editor) => editor.writeClip(at, cells, merges), command.skipped);
       if (movedFrom.sheet !== command.sheet) {
         const from = sheets[movedFrom.sheet]!.name;
         // As fórmulas recortadas continuam lendo as células da aba de onde saíram.
@@ -155,6 +168,10 @@ export function applyCommand(spec: WorkbookSpec, command: Command): WorkbookSpec
     case "mergeCells":
     case "unmergeCells":
     case "setFrozen":
+    case "setHidden":
+    case "setFilter":
+    case "filterColumn":
+    case "clearFilter":
     case "createTable":
     case "convertToRange":
     case "toggleTotals":
@@ -164,7 +181,7 @@ export function applyCommand(spec: WorkbookSpec, command: Command): WorkbookSpec
     case "deleteTableColumn":
     case "moveTableColumn":
     case "reorderTableRows":
-      return editSheet(spec, command.sheet, (editor) => editGrid(editor, command));
+      return editSheet(spec, command.sheet, (editor) => editGrid(editor, command), command.skipped);
     case "addChart":
     case "setChart":
     case "removeChart": {
@@ -181,9 +198,9 @@ export function applyCommand(spec: WorkbookSpec, command: Command): WorkbookSpec
   }
 }
 
-function editSheet(spec: WorkbookSpec, index: number, edit: (editor: SheetEditor) => void): WorkbookSpec {
+function editSheet(spec: WorkbookSpec, index: number, edit: (editor: SheetEditor) => void, skipped?: ReadonlySet<number>): WorkbookSpec {
   const sheet = spec.sheets[index]!;
-  const editor = new SheetEditor(sheet);
+  const editor = new SheetEditor(sheet, skipped);
   edit(editor);
   const edited = editor.finish();
   const next = edited === sheet ? spec : { ...spec, sheets: spec.sheets.with(index, edited) };
@@ -229,7 +246,7 @@ function clearAll(editor: SheetEditor, area: Area): void {
   editor.clearStyles(area);
 }
 
-function editGrid(editor: SheetEditor, command: Exclude<GridCommand, { type: "writeClip" }>): void {
+function editGrid(editor: SheetEditor, command: Exclude<GridEdit, { type: "writeClip" }>): void {
   switch (command.type) {
     case "writeTexts":
       return editor.writeTexts(command.at, command.texts);
@@ -244,7 +261,7 @@ function editGrid(editor: SheetEditor, command: Exclude<GridCommand, { type: "wr
     case "styleCells":
       return editor.style(command.area, command.change);
     case "setBorders":
-      return editor.setBorders(command.area, command.kind);
+      return editor.setBorders(command.area, command.kind, command.line);
     case "formatCells":
       return editor.setFormat(command.area, command.format);
     case "insertLines":
@@ -261,6 +278,14 @@ function editGrid(editor: SheetEditor, command: Exclude<GridCommand, { type: "wr
       return editor.unmergeCells(command.area);
     case "setFrozen":
       return editor.setFrozen(command.rows, command.cols);
+    case "setHidden":
+      return editor.setHidden(command.axis, command, command.hidden);
+    case "setFilter":
+      return editor.setFilter(command.area);
+    case "filterColumn":
+      return editor.filterColumn(command.col, command.texts);
+    case "clearFilter":
+      return editor.clearFilter();
     case "createTable":
       return editor.createTable(command.area);
     case "convertToRange":

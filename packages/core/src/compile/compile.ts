@@ -15,6 +15,7 @@ import type { CellReader } from "../formula/range-view.ts";
 import { DailyCells } from "./daily-cells.ts";
 import type { CellValue } from "../formula/values.ts";
 import { compileCharts } from "./charts.ts";
+import { compileFilter } from "./filter.ts";
 import type { CompiledCell, CompiledSheet } from "./compiled.ts";
 import { ColumnWidths } from "./widths.ts";
 
@@ -54,11 +55,16 @@ export function compileSheets({ sheets, formulas, findSheet }: AnalyzedWorkbook)
     compileFreeCell(cell, state, (name) => (name === undefined ? state : states[findSheet(name) ?? -1])?.reader ?? MISSING_SHEET);
     if (daily.check(cell, findSheet)) state.cells.at(-1)!.isDaily = true;
   }
-  const chartsOf = compileCharts(sheets, states);
+  // O filtro olha os valores prontos, e um gráfico não mostra o que está escondido.
+  const visibility = sheets.map(({ hiddenRows: chosen, hiddenColumns, filter: source }, index) => {
+    const filter = source && compileFilter(source, states[index]!.cells);
+    return { filter, hiddenColumns, hiddenRows: filter ? new Set([...chosen, ...filter.hiddenRows]) : chosen };
+  });
+  const chartsOf = compileCharts(sheets, states, visibility);
   return sheets.map(({ name, columnWidths, rowHeights, merges, frozen }, index) => {
     const { cells, widths } = states[index]!;
     for (const [col, width] of columnWidths) widths.override(col, width);
-    return { name, cells, columnWidths: widths.resolve(), rowHeights, merges, frozen, charts: chartsOf[index]! };
+    return { name, cells, columnWidths: widths.resolve(), rowHeights, merges, frozen, ...visibility[index]!, charts: chartsOf[index]! };
   });
 }
 
@@ -109,7 +115,9 @@ function compileBlocks(sheet: AnalyzedSheet): SheetState {
   for (const cell of cells) {
     const overlay = overlays.get(cell.row, cell.col);
     if (!overlay) continue;
-    cell.style = { ...cell.style, ...overlay.source.style };
+    // A espessura e a cor são das bordas da mesma origem: as da coluna não valem para as desta célula.
+    const { borderLines, ...base } = cell.style ?? {};
+    cell.style = { ...base, ...(borderLines && !overlay.source.style?.borders && { borderLines }), ...overlay.source.style };
     covered.add(overlay);
   }
   const wide = new Set(sheet.merges.filter(({ left, right }) => right > left).map(({ top, left }) => formatAddress({ row: top, col: left })));

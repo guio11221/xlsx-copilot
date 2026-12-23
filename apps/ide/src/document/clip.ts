@@ -1,4 +1,4 @@
-import { adjustFormula, serialToDate, type Area, type CompiledCell, type FreeCell, type Position } from "@xlsx-copilot/core";
+import { adjustFormula, serialToDate, type CompiledCell, type FreeCell } from "@xlsx-copilot/core";
 import { PLAIN, toEditText } from "./input.ts";
 
 /** Uma célula copiada, sem ligação com o lugar de onde veio. */
@@ -11,6 +11,11 @@ export interface ClipCell {
 
 /** Só a aparência de uma célula, que o pincel leva para outras. */
 export type Look = Pick<FreeCell, "style" | "format">;
+
+export interface ClipPlace {
+  rows: readonly number[];
+  left: number;
+}
 
 export const EMPTY_CLIP: ClipCell = { cell: {}, text: "" };
 
@@ -47,18 +52,21 @@ export function pickFormat(format: NonNullable<FreeCell["format"]>): NonNullable
 /**
  * Repete as células copiadas até encher um retângulo, ajustando as fórmulas à
  * distância de cada cópia até o lugar de origem.
+ *
+ * @param from as linhas de onde as células saíram, e a primeira coluna. Com um filtro, elas podem não ser seguidas.
+ * @param to as linhas de destino, e a primeira coluna
  */
-export function tileClip(cells: readonly (readonly ClipCell[])[], from: Area, at: Position, rows: number, cols: number): ClipCell[][] {
+export function tileClip(cells: readonly (readonly ClipCell[])[], from: ClipPlace, to: ClipPlace, cols: number): ClipCell[][] {
   const height = cells.length;
   const width = cells[0]!.length;
-  return Array.from({ length: rows }, (_, row) =>
+  return to.rows.map((target, row) =>
     Array.from({ length: cols }, (_, col) => {
       const clip = cells[row % height]![col % width]!;
       if (clip.cell.formula === undefined) return clip;
       const change = {
         kind: "copy",
-        rows: at.row + Math.floor(row / height) * height - from.top,
-        cols: at.col + Math.floor(col / width) * width - from.left,
+        rows: target - from.rows[row % height]!,
+        cols: to.left + Math.floor(col / width) * width - from.left,
       } as const;
       return { ...clip, cell: { ...clip.cell, formula: adjustFormula(clip.cell.formula, change) } };
     }),

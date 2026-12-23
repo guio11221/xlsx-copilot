@@ -17,6 +17,19 @@ Ao abrir um `.xlsx`, ele vira um projeto novo. Salvar pergunta onde gravar, e Ex
 sugere outro nome, para o original não ser substituído sem querer. Se algo do arquivo
 não puder ser trazido, uma lista aparece logo na abertura.
 
+Se houver mudanças por salvar, o aplicativo pergunta antes de sair, de abrir outro arquivo
+ou de começar uma planilha nova. Arquivos grandes mostram o andamento da leitura, que pode
+ser cancelada; a planilha atual só sai da tela quando a outra estiver pronta. Também dá
+para abrir um arquivo soltando-o sobre a janela.
+
+## Achar uma ferramenta
+
+Alt+Q leva ao campo *Pesquisar ferramentas*, no alto da janela. Escreva o que quer fazer,
+como "congelar" ou "tirar espaços", e use Enter. A lista mostra em que guia cada comando
+fica, ou o atalho dele.
+
+Ctrl+F1, ou um duplo clique no nome de uma guia, recolhe a faixa de opções.
+
 ## Tabelas
 
 Selecione os dados e use Ctrl+T, ou *Inserir › Tabela*. Em uma tabela:
@@ -32,6 +45,26 @@ ir até a célula.
 No `.xlsx` exportado, a tabela sai como células comuns com fórmulas, e não como uma
 "Tabela" do Excel.
 
+## Filtrar e classificar
+
+Ctrl+Shift+L põe um botão em cada título da lista. Nele se escolhem os valores que devem
+aparecer. Para ir direto, selecione uma célula e use *Dados › Filtrar pelo valor*.
+
+Com um filtro ligado, copiar, preencher, apagar e formatar valem só para as linhas à vista.
+Classificar move a lista toda. Se uma edição fizer a linha deixar de atender ao filtro, ela
+some na hora, com um aviso no rodapé. No Excel, seria preciso reaplicar o filtro.
+
+*Dados › Classificar…* ordena por até cinco colunas.
+
+## Arrumar textos
+
+Na guia Dados:
+
+- *Dividir texto* separa "Silva; João" em colunas e mostra antes como vai ficar;
+- *Texto em número* converte números que vieram como texto, como `1.234,50`;
+- *Maiúsculas*, *Minúsculas*, *Nomes Próprios* e *Tirar espaços* mudam o texto na própria
+  célula, sem fórmula. O que já é fórmula, número ou data fica como está.
+
 ## Fórmulas
 
 As funções são escritas em português, com ponto e vírgula: `=SOMASE(A1:A9;"Sul";B1:B9)`.
@@ -39,6 +72,9 @@ A [lista completa](funcoes.md) tem todas as que o aplicativo calcula.
 
 Uma fórmula pode ler outra aba (`=Taxas!B1`). Dentro de uma tabela, ela só usa colunas
 da própria linha.
+
+Para conferir uma planilha, a guia Fórmulas tem *Mostrar fórmulas*, que as escreve nas
+células, *Células de origem*, que destaca o que a fórmula selecionada usa, e *Próximo erro*.
 
 ## Datas e horas
 
@@ -89,11 +125,12 @@ arquivos montados para os testes; ainda não com um conjunto grande de planilhas
 
 ## O que ainda não vem de outros arquivos
 
-- Imagens, macros, tabelas dinâmicas, filtros, comentários e links
+- Imagens, macros, tabelas dinâmicas, comentários e links
 - Validação de dados e formatação condicional
 - Gráficos de `.xls`, e os de radar, bolhas, ações e superfície
-- Cor e espessura das bordas: todas ficam pretas e finas
-- Abas, linhas e colunas ocultas: elas vêm, mas aparecem
+- Filtros por cor, por condição ("maior que") ou pelos dez maiores, quando a lista de valores
+  não basta para refazê-los. As linhas que eles escondiam continuam ocultas
+- Abas ocultas: elas vêm, mas aparecem
 
 Arquivos com senha e os do Excel 95 ou anterior não abrem. O limite é de 50 MB e
 300 mil células por arquivo aberto.
@@ -111,11 +148,19 @@ Os de copiar, colar, desfazer, negrito e localizar são os de sempre. Estes tamb
 | Ctrl+D, Ctrl+R | Repete a primeira linha ou coluna da seleção |
 | Ctrl+T | Cria uma tabela |
 | Ctrl+1 | Abre os formatos de número |
-| Ctrl+; | Escreve a data de hoje |
+| Ctrl+Shift+V | Cola só os valores |
+| Ctrl+Shift+L | Liga ou desliga o filtro |
+| Ctrl+9, Ctrl+0 | Oculta as linhas ou as colunas da seleção |
+| Ctrl+Shift+9 | Reexibe as linhas ocultas dentro da seleção ou ao lado dela |
+| Ctrl+;, Ctrl+Shift+; | Escreve a data de hoje ou a hora atual |
 | Alt+= | Soma automática |
 | Ctrl++, Ctrl+- | Insere ou exclui linhas. Com colunas inteiras selecionadas, age nelas |
 | Ctrl+Espaço, Shift+Espaço | Seleciona a coluna ou a linha |
 | Ctrl+A | Seleciona os dados em volta |
 | Ctrl+PgUp, Ctrl+PgDn | Troca de aba |
 | Ctrl+H | Substitui |
+| Ctrl+G | Vai até um endereço |
+| Alt+Q | Pesquisa uma ferramenta |
+| Ctrl+F1 | Recolhe a faixa de opções |
+| F11 | Tela cheia |
 | Ctrl+E | Exporta o `.xlsx` |

@@ -2,13 +2,13 @@ import type { NumericFormat } from "@xlsx-copilot/spec";
 import type { AnalyzedChart, ChartArea } from "../analysis/charts.ts";
 import type { Area, Position } from "../excel/address.ts";
 import { formatAddress } from "../excel/address.ts";
-import { showValue } from "../excel/number-format.ts";
+import { displayValue } from "../excel/display.ts";
 import type { CellReader } from "../formula/range-view.ts";
 import { printReference } from "../formula/print.ts";
 import { printSheetPrefix } from "../formula/sheet-ref.ts";
 import { isError, type CellValue } from "../formula/values.ts";
 import { chartColor } from "./chart-colors.ts";
-import type { ChartData, CompiledCell, CompiledChart, CompiledChartSeries } from "./compiled.ts";
+import type { ChartData, CompiledCell, CompiledChart, CompiledChartSeries, CompiledSheet } from "./compiled.ts";
 
 /** Até aqui, uma marca em cada ponto ajuda a ler a linha. */
 const MAX_MARKED_POINTS = 24;
@@ -17,6 +17,7 @@ const MAX_MARKED_POINTS = 24;
 export function compileCharts(
   sheets: readonly { name: string; charts: readonly AnalyzedChart[] }[],
   states: readonly { cells: readonly CompiledCell[]; reader: CellReader }[],
+  visibility: readonly Pick<CompiledSheet, "hiddenRows" | "hiddenColumns">[],
 ): CompiledChart[][] {
   // Organizar as células de uma aba só vale a pena se algum gráfico a usar.
   const formats = new Map<number, Map<string, NumericFormat>>();
@@ -27,8 +28,12 @@ export function compileCharts(
   };
   const read = ({ sheet, area }: ChartArea): ChartData<CellValue> => {
     const { reader } = states[sheet]!;
+    const { hiddenRows, hiddenColumns } = visibility[sheet]!;
+    // O nome da série e uma célula sozinha valem mesmo escondidos.
+    const isSingle = area.top === area.bottom && area.left === area.right;
+    const shown = positionsOf(area).filter(({ row, col }) => isSingle || !(hiddenRows.has(row) || hiddenColumns.has(col)));
     const format = formatAt(sheet, { row: area.top, col: area.left });
-    return { ref: printSheetPrefix(sheets[sheet]!.name) + absolute(area), values: positionsOf(area).map(({ row, col }) => reader.at(row, col)), ...(format && { format }) };
+    return { ref: printSheetPrefix(sheets[sheet]!.name) + absolute(area), values: shown.map(({ row, col }) => reader.at(row, col)), ...(format && { format }) };
   };
 
   return sheets.map(({ charts }) =>
@@ -41,7 +46,7 @@ export function compileCharts(
         return {
           ...data,
           values: data.values.map(toPoint),
-          name: nameData ? toText(nameData.values[0]!, nameData.format) : name || `Série ${index + 1}`,
+          name: nameData ? displayValue(nameData.values[0]!, nameData.format) : name || `Série ${index + 1}`,
           ...(nameData && { nameRef: nameData.ref }),
           color: color ?? chartColor(index),
           ...(isRound && { pointColors: data.values.map((_, point) => pointColors[point] ?? chartColor(point)) }),
@@ -92,13 +97,6 @@ function absolute({ top, left, bottom, right }: Area): string {
 function toPoint(value: CellValue): number | null {
   if (typeof value === "number") return value;
   return value === null || isError(value) ? null : 0;
-}
-
-function toText(value: CellValue, format: NumericFormat | undefined): string {
-  if (value === null) return "";
-  if (isError(value)) return value.error;
-  if (typeof value === "boolean") return value ? "VERDADEIRO" : "FALSO";
-  return showValue(value, format).text.trim();
 }
 
 /** O formato da primeira série, sem os centavos quando os valores são grandes: em um gráfico eles só atrapalham. */

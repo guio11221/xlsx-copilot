@@ -6,7 +6,7 @@ import { fillCells } from "../src/document/fill.ts";
 import { parseFreeInput, parseInput, toEditText, toFreeEditText } from "../src/document/input.ts";
 import { inferFormat } from "../src/editing/infer-format.ts";
 import { FORMAT_CODES, QUICK_FORMATS, quickFormatOf } from "../src/editing/number-formats.ts";
-import { displayCell, displayValue } from "../src/grid/display.ts";
+import { displayCell, displayValue } from "@xlsx-copilot/core";
 
 const custom = (code: string) => ({ type: "custom", code }) as const;
 const HOUR = custom("hh:mm");

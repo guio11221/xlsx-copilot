@@ -3,6 +3,11 @@ import { escapeXml, HEADER, MAIN } from "./xml.ts";
 
 type Side = NonNullable<CellStyle["borders"]>[number];
 
+interface Line {
+  style: string;
+  color: string;
+}
+
 /** Aparência completa de uma célula, com cores em `#RRGGBB`. */
 interface Look {
   bold?: boolean;
@@ -13,8 +18,7 @@ interface Look {
   size: number;
   color?: string;
   fill?: string;
-  /** Cor de cada borda. */
-  borders: Partial<Record<Side, string>>;
+  borders: Partial<Record<Side, Line>>;
   horizontal?: CellStyle["align"];
   vertical?: CellStyle["verticalAlign"];
   wrap?: boolean;
@@ -24,7 +28,7 @@ interface Look {
 // O nome é obrigatório em toda fonte: sem ele, cada programa escolhe uma, e
 // as células com negrito ou cor sairiam com letra diferente das demais.
 const BASE: Look = { font: "Calibri", size: 11, borders: {} };
-const CHOSEN_BORDER = "#000000";
+const CHOSEN_BORDER: Line = { style: "thin", color: "#000000" };
 
 /** Aparência de cada papel de célula. É o único lugar com cores e fontes do arquivo. */
 const ROLE_LOOKS: Record<CellRole, Look> = {
@@ -32,7 +36,7 @@ const ROLE_LOOKS: Record<CellRole, Look> = {
   subtitle: { ...BASE, size: 12, color: "#595959" },
   note: { ...BASE, italic: true, size: 10, color: "#7F7F7F" },
   header: { ...BASE, bold: true, color: "#FFFFFF", fill: "#1F4E78", vertical: "middle" },
-  data: { ...BASE, borders: { bottom: "#BFBFBF" } },
+  data: { ...BASE, borders: { bottom: { style: "thin", color: "#BFBFBF" } } },
   summary: { ...BASE, bold: true },
   free: BASE,
 };
@@ -125,13 +129,13 @@ export class StyleTable {
 
 /** Coloca por cima da aparência padrão só o que o usuário escolheu. */
 function applyStyle(look: Look, style: CellStyle): Look {
-  const { bold, italic, underline, strike, font, fontSize: size, color, fill, align: horizontal, verticalAlign: vertical, wrap, borders } = style;
+  const { bold, italic, underline, strike, font, fontSize: size, color, fill, align: horizontal, verticalAlign: vertical, wrap, borders, borderLines = {} } = style;
   const chosen = { bold, italic, underline, strike, font, size, color, fill, horizontal, vertical, wrap };
   return {
     ...look,
     ...(Object.fromEntries(Object.entries(chosen).filter(([, value]) => value !== undefined)) as Partial<Look>),
     // As bordas escolhidas trocam as do papel, em vez de somar.
-    ...(borders && { borders: Object.fromEntries(borders.map((side) => [side, CHOSEN_BORDER])) }),
+    ...(borders && { borders: Object.fromEntries(borders.map((side) => [side, { ...CHOSEN_BORDER, ...borderLines[side] }])) }),
   };
 }
 
@@ -143,7 +147,10 @@ function fontXml({ bold, italic, strike, underline, size, color, font }: Look): 
 }
 
 function borderXml(borders: Look["borders"]): string {
-  const side = (name: Side) => (borders[name] === undefined ? `<${name}/>` : `<${name} style="thin"><color rgb="${argb(borders[name])}"/></${name}>`);
+  const side = (name: Side) => {
+    const line = borders[name];
+    return line ? `<${name} style="${line.style}"><color rgb="${argb(line.color)}"/></${name}>` : `<${name}/>`;
+  };
   return `<border>${side("left")}${side("right")}${side("top")}${side("bottom")}<diagonal/></border>`;
 }
 

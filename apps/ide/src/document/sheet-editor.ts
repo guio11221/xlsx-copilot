@@ -6,6 +6,7 @@ import {
   EXCEL,
   formatAddress,
   formatRange,
+  groupLines,
   mapReferences,
   MAX_MERGED_CELLS,
   momentParts,
@@ -37,8 +38,9 @@ import { EditError } from "./edit-error.ts";
 import { parseFreeInput, parseInput } from "./input.ts";
 import { keyFromHeader } from "./keys.ts";
 import { deleteFromMerges, indexMerges, insertIntoMerges, moveArea, type Axis, type Span } from "./merges.ts";
-import { isEmptyCell, mergeStyle, withStyle, type StyleChange } from "./style.ts";
+import { bordersOf, isEmptyCell, mergeStyle, withBorders, withoutBorder, withStyle, type BorderKind, type BorderLine, type StyleChange } from "./style.ts";
 import { editTable } from "./table.ts";
+import { changeHidden, deleteFromFilter, insertIntoFilter, readFilter, readHidden, writeFilter, writeHidden, type Filter, type HiddenLines } from "./visibility.ts";
 
 export type { Axis } from "./merges.ts";
 
@@ -64,6 +66,12 @@ export class SheetEditor {
   /** Busca por célula, refeita só quando a lista muda. */
   #mergeIndex: { merges: Area[]; at: (position: Position) => Area | undefined } | null = null;
   #frozen: { rows: number; cols: number };
+  #hidden: HiddenLines;
+  #filter: Filter | null;
+  /** A tabela que o filtro cobre. Ele a acompanha quando ela ganha ou perde linhas. */
+  #filteredTable: string | null;
+  /** Linhas que o filtro esconde. As edições em várias células passam por cima delas. */
+  readonly #skipped: ReadonlySet<number>;
   #charts: Chart[];
   #blocks: Block[];
   #placed: PreviewBlock[];
@@ -74,8 +82,9 @@ export class SheetEditor {
   /** O que mudou de lugar, para as fórmulas das outras abas acompanharem. */
   readonly changes: ReferenceChange[] = [];
 
-  constructor(sheet: SheetSpec) {
+  constructor(sheet: SheetSpec, skipped: ReadonlySet<number> = new Set()) {
     this.#sheet = sheet;
+    this.#skipped = skipped;
     this.#cells = { ...sheet.cells };
     this.#widths = { ...sheet.columnWidths };
     this.#heights = { ...sheet.rowHeights };
@@ -84,6 +93,9 @@ export class SheetEditor {
     this.#charts = sheet.charts ?? [];
     this.#blocks = [...sheet.blocks];
     this.#placed = placeBlocks(sheet);
+    this.#hidden = readHidden(sheet.hidden);
+    this.#filter = readFilter(sheet.filter);
+    this.#filteredTable = this.#tableAt(this.#filter?.area);
   }
 
   finish(): SheetSpec {
@@ -91,8 +103,10 @@ export class SheetEditor {
       const across = { from: area.left, to: area.right };
       this.#adjustFormulas({ kind: "extend", firstRow: area.top + 1, lastRow: area.bottom, count, across });
     }
-    const { cells = {}, columnWidths = {}, rowHeights = {}, merges = [], frozen = { rows: 0, cols: 0 }, charts = [], ...rest } = this.#sheet;
+    const { cells = {}, columnWidths = {}, rowHeights = {}, merges = [], frozen = { rows: 0, cols: 0 }, charts = [], hidden, filter, ...rest } = this.#sheet;
     const mergesNow = this.#merges.map(formatRange);
+    const hiddenNow = writeHidden(this.#hidden);
+    const filterNow = writeFilter(this.#followTable());
     // Devolver a mesma aba evita um passo vazio no desfazer.
     const unchanged =
       this.#blocks.length === rest.blocks.length &&
@@ -103,6 +117,7 @@ export class SheetEditor {
       mergesNow.length === merges.length &&
       mergesNow.every((range, index) => range === merges[index]) &&
       sameEntries(this.#frozen, frozen) &&
+      JSON.stringify([hiddenNow, filterNow]) === JSON.stringify([hidden, filter]) &&
       this.#charts.length === charts.length &&
       this.#charts.every((chart, index) => chart === charts[index]);
     if (unchanged) return this.#sheet;
@@ -114,6 +129,8 @@ export class SheetEditor {
       ...(Object.keys(this.#heights).length > 0 && { rowHeights: this.#heights }),
       ...(mergesNow.length > 0 && { merges: mergesNow }),
       ...((this.#frozen.rows > 0 || this.#frozen.cols > 0) && { frozen: this.#frozen }),
+      ...(hiddenNow && { hidden: hiddenNow }),
+      ...(filterNow && { filter: filterNow }),
       ...(this.#charts.length > 0 && { charts: this.#charts }),
     };
   }
@@ -152,7 +169,10 @@ export class SheetEditor {
       const grows = !target && clip.cell.formula === undefined && this.#growTable(position, clip.text);
       // Fora das tabelas, colar troca tudo, inclusive a aparência.
       if (target || grows) this.#writeText(position, clip.text.startsWith("=") ? `'${clip.text}` : clip.text, false);
-      else this.#setCell(position, clip.cell);
+      else {
+        this.#growFilter(position, clip.text);
+        this.#setCell(position, clip.cell);
+      }
     });
   }
 
@@ -167,7 +187,7 @@ export class SheetEditor {
     const removed: string[] = [];
     for (const { index, areas } of this.#placed) {
       const block = this.#blocks[index]!;
-      if (areas.every((part) => covers(area, part))) removed.push(block.id);
+      if (areas.every((part) => covers(area, part) && !this.#isSkippedIn(part))) removed.push(block.id);
       else if (block.type === "table") this.#clearRows(index, areas[0]!, area);
       else if (block.type === "summary" && areas.length === 2 && intersects(area, areas[0]!)) {
         const { label: _label, ...rest } = block;
@@ -227,22 +247,35 @@ export class SheetEditor {
     });
   }
 
-  setBorders(area: Area, kind: "all" | "outer" | "bottom" | "none"): void {
+  /** Desenha ou apaga bordas. `line` é a espessura e a cor das que forem desenhadas. */
+  setBorders(area: Area, kind: BorderKind, line: BorderLine = {}): void {
     const limited = this.#limit(area);
+    const rows = span(limited.top, limited.bottom).filter((row) => !this.#skipped.has(row));
+    const [top, bottom] = [rows[0], rows.at(-1)];
+    if (top === undefined || bottom === undefined) return;
+    const { left, right } = limited;
     this.#forEachPosition(limited, (position) => {
-      const address = formatAddress(position);
-      const cell = this.#cells[address];
+      const { row, col } = position;
+      const cell = this.#cells[formatAddress(position)];
+      const sides = bordersOf(kind, { top: row === top, bottom: row === bottom, left: col === left, right: col === right });
+      if (sides.length === 0 && kind !== "none") return;
       const inBlock = this.#find(position) !== null;
-      const sides = new Set(kind === "none" ? [] : cell?.style?.borders);
-      if (kind === "all" || (kind === "outer" && position.row === limited.top)) sides.add("top");
-      if (kind === "all" || (kind !== "none" && position.row === limited.bottom)) sides.add("bottom");
-      if (kind === "all" || (kind === "outer" && position.col === limited.left)) sides.add("left");
-      if (kind === "all" || (kind === "outer" && position.col === limited.right)) sides.add("right");
-      // Em um bloco, a lista vazia é necessária para tirar a borda padrão dele.
-      const borders = sides.size > 0 ? [...sides] : kind === "none" && inBlock ? [] : null;
-      if (borders === null && !cell) return;
-      this.#setCell(position, withStyle(cell ?? {}, mergeStyle(cell?.style, { borders })));
+      const change = kind === "none" ? { borders: inBlock ? [] : null, borderLines: null } : withBorders(cell?.style, sides, line);
+      if (!cell && change.borders === null) return;
+      this.#setCell(position, withStyle(cell ?? {}, mergeStyle(cell?.style, change)));
     });
+    // A borda entre duas células pode ser de qualquer uma. A da vizinha cobriria a nova, ou continuaria lá depois de apagar.
+    const edges = kind === "none" ? (["top", "right", "bottom", "left"] as const) : bordersOf(kind, { top: true, right: true, bottom: true, left: true });
+    for (const edge of edges) {
+      const vertical = edge === "top" || edge === "bottom";
+      const at = { top: top - 1, bottom: bottom + 1, left: left - 1, right: right + 1 }[edge];
+      const opposite = ({ top: "bottom", bottom: "top", left: "right", right: "left" } as const)[edge];
+      for (const index of vertical ? span(left, right) : rows) {
+        const position = vertical ? { row: at, col: index } : { row: index, col: at };
+        const cell = this.#cells[formatAddress(position)];
+        if (cell?.style?.borders?.includes(opposite)) this.#setCell(position, withStyle(cell, withoutBorder(cell.style, opposite, this.#find(position) !== null)));
+      }
+    }
   }
 
   /** Muda o formato de número. `null` é o formato Geral. */
@@ -282,6 +315,30 @@ export class SheetEditor {
   setFrozen(rows: number, cols: number): void {
     if (rows > 1000 || cols > 100) throw new EditError("Dá para congelar até 1.000 linhas e 100 colunas.");
     this.#frozen = { rows, cols };
+  }
+
+  /** Oculta uma faixa de linhas ou colunas, ou volta a mostrar as que houver nela. */
+  setHidden(axis: Axis, lines: Span, hide: boolean): void {
+    this.#hidden = { ...this.#hidden, [axis]: changeHidden(this.#hidden[axis], axis, lines, hide) };
+  }
+
+  /** Cria um filtro em volta de uma área, com os títulos na primeira linha, ou o tira. */
+  setFilter(area: Area | null): void {
+    this.#filter = area && { area, columns: new Map() };
+    this.#filteredTable = this.#tableAt(area ?? undefined);
+  }
+
+  /** Escolhe o que uma coluna do filtro mostra. `null` volta a mostrar tudo. */
+  filterColumn(col: number, texts: string[] | null): void {
+    if (!this.#filter) return;
+    const columns = new Map(this.#filter.columns);
+    if (texts === null) columns.delete(col);
+    else columns.set(col, texts);
+    this.#filter = { ...this.#filter, columns };
+  }
+
+  clearFilter(): void {
+    if (this.#filter) this.#filter = { ...this.#filter, columns: new Map() };
   }
 
   // Mesclagem
@@ -346,6 +403,14 @@ export class SheetEditor {
   }
 
   deleteLines(axis: Axis, at: number, count: number): void {
+    if (axis === "row" && this.#isSkippedIn({ top: at, bottom: at + count - 1, left: 1, right: 1 })) {
+      // De baixo para cima, para as que faltam não mudarem de lugar.
+      const runs = groupLines(span(at, at + count - 1).filter((row) => !this.#skipped.has(row)));
+      for (const { from, to } of runs.reverse()) this.#deleteLines(axis, from, to - from + 1);
+    } else this.#deleteLines(axis, at, count);
+  }
+
+  #deleteLines(axis: Axis, at: number, count: number): void {
     const last = at + count - 1;
     const end = axis === "row" ? "bottom" : "right";
     const start = axis === "row" ? "top" : "left";
@@ -383,6 +448,7 @@ export class SheetEditor {
       }),
     );
     this.#merges = deleteFromMerges(this.#merges, axis, at, count);
+    this.#filter = deleteFromFilter(this.#filter, axis, at, count);
     this.#moveSizes(axis, (index) => (index < at ? index : index > last ? index - count : null));
     const frozen = axis === "row" ? "rows" : "cols";
     const lost = Math.min(last, this.#frozen[frozen]) - at + 1;
@@ -445,6 +511,9 @@ export class SheetEditor {
     this.#blocks[index] = editTable(table, { type: "moveColumn", sheet: 0, block: index, column, to });
     // A aparência de cada célula acompanha a coluna dela.
     const order = table.columns.map((_, position) => position).toSpliced(column, 1).toSpliced(to, 0, column);
+    if (this.#filter && this.#filteredTable === table.id) {
+      this.#filter = { ...this.#filter, columns: new Map([...this.#filter.columns].map(([col, texts]) => [area.left + order.indexOf(col - area.left), texts])) };
+    }
     this.#cells = Object.fromEntries(
       Object.entries(this.#cells).map(([address, cell]) => {
         const position = parseAddress(address)!;
@@ -526,7 +595,11 @@ export class SheetEditor {
 
   /** Desfaz a tabela e deixa no lugar as células que ela mostrava. */
   convertToRange(index: number, cells: readonly (Position & ClipCell & { header: boolean })[]): void {
-    this.#removeBlock(this.#blocks[index]!.id);
+    const { id } = this.#blocks[index]!;
+    // O filtro continua, agora sobre as células soltas.
+    this.#filter = this.#followTable();
+    if (this.#filteredTable === id) this.#filteredTable = null;
+    this.#removeBlock(id);
     for (const { row, col, cell, header } of cells) {
       const style = header ? { bold: true, fill: "#1F4E78", color: "#FFFFFF", ...cell.style } : cell.style;
       this.#setCell({ row, col }, withStyle(cell, style));
@@ -578,7 +651,10 @@ export class SheetEditor {
   #writeVisible(position: Position, text: string, single: boolean): void {
     let target = this.#find(position);
     if (!target && (this.#growTable(position, text) || this.#widenTable(position, text))) target = this.#find(position);
-    if (!target) return this.#setCell(position, parseFreeInput(text, this.#cells[formatAddress(position)]));
+    if (!target) {
+      this.#growFilter(position, text);
+      return this.#setCell(position, parseFreeInput(text, this.#cells[formatAddress(position)]));
+    }
 
     const block = this.#blocks[target.block]!;
     if (block.type === "text") {
@@ -676,6 +752,32 @@ export class SheetEditor {
     return false;
   }
 
+  /** Como nas tabelas, o que se escreve logo abaixo de um filtro passa a fazer parte dele. */
+  #growFilter({ row, col }: Position, text: string): void {
+    if (!this.#filter || this.#filteredTable !== null || text.trim() === "" || LOOKS_LIKE_TOTAL.test(text)) return;
+    const { area } = this.#filter;
+    if (row === area.bottom + 1 && col >= area.left && col <= area.right) this.#filter = { ...this.#filter, area: { ...area, bottom: row } };
+  }
+
+  /** O filtro com a área atual da tabela dele. Se ela foi excluída, ele vai junto. */
+  #followTable(): Filter | null {
+    if (!this.#filter || this.#filteredTable === null) return this.#filter;
+    const index = this.#blocks.findIndex(({ id }) => id === this.#filteredTable);
+    const area = this.#placed.find((placed) => placed.index === index)?.areas[0];
+    return area ? { ...this.#filter, area } : null;
+  }
+
+  #tableAt(area: Area | undefined): string | null {
+    const found = area && this.#placed.find(({ index, areas: [own] }) => this.#blocks[index]!.type === "table" && covers(own!, area) && covers(area, own!));
+    return found ? this.#blocks[found.index]!.id : null;
+  }
+
+  #isSkippedIn({ top, bottom }: Area): boolean {
+    if (this.#skipped.size === 0) return false;
+    if (bottom - top > this.#skipped.size) return [...this.#skipped].some((row) => row >= top && row <= bottom);
+    return span(top, bottom).some((row) => this.#skipped.has(row));
+  }
+
   /** Digitar um título logo à direita dos títulos de uma tabela cria uma coluna nela. */
   #widenTable(position: Position, text: string): boolean {
     if (text.trim() === "" || text.startsWith("=")) return false;
@@ -731,6 +833,7 @@ export class SheetEditor {
     const rows = this.#ownRows(index);
     const keys = columns.filter((_, position) => table.left + position >= area.left && table.left + position <= area.right).map(({ key }) => key);
     for (let row = Math.max(area.top - table.top - 1, 0); row <= Math.min(area.bottom - table.top - 1, rows.length - 1); row++) {
+      if (this.#skipped.has(table.top + 1 + row)) continue;
       rows[row] = Object.fromEntries(Object.entries(rows[row]!).filter(([key]) => !keys.includes(key)));
     }
   }
@@ -792,6 +895,7 @@ export class SheetEditor {
       }),
     );
     this.#merges = deleteFromMerges(this.#merges, axis, at, count, across);
+    this.#filter = deleteFromFilter(this.#filter, axis, at, count, across);
     this.#moveFixedBlocks(axis, last + 1, -count, across, this.#placed);
     this.#adjustFormulas({ kind: "delete", axis, at, count, across });
     this.#placeAgain();
@@ -810,6 +914,7 @@ export class SheetEditor {
       }),
     );
     this.#merges = insertIntoMerges(this.#merges, axis, at, count, limit, across);
+    this.#filter = insertIntoFilter(this.#filter, axis, at, count, across);
     if (!across) {
       this.#charts = this.#charts.map((chart) => moveChartAnchor(chart, axis, at, count));
       this.#moveSizes(axis, (index) => (index < at ? index : index + count));
@@ -838,8 +943,11 @@ export class SheetEditor {
     this.#blocks[index] = { ...block, at: formatAddress({ ...position, [axis]: position[axis] + count }) };
   }
 
-  /** Leva as larguras ou as alturas escolhidas junto com as colunas ou linhas. */
+  /** Leva as larguras ou as alturas escolhidas, e o que está oculto, junto com as colunas ou linhas. */
   #moveSizes(axis: Axis, move: (index: number) => number | null): void {
+    const max = axis === "row" ? EXCEL.maxRows : EXCEL.maxColumns;
+    const hidden = [...this.#hidden[axis]].map(move).filter((line) => line !== null && line <= max);
+    this.#hidden = { ...this.#hidden, [axis]: new Set(hidden) };
     if (axis === "row") {
       this.#heights = Object.fromEntries(
         Object.entries(this.#heights).flatMap(([line, height]) => {
@@ -955,24 +1063,28 @@ export class SheetEditor {
     return { ...area, ...(wholeColumns && { bottom }), ...(wholeRows && { right }) };
   }
 
+  /** Cada linha vai para a próxima que não estiver filtrada. */
   #forEach<T>(start: Position, lines: readonly (readonly T[])[], visit: (position: Position, item: T) => void): void {
-    lines.forEach((line, rowOffset) =>
-      line.forEach((item, colOffset) => {
-        const position = { row: start.row + rowOffset, col: start.col + colOffset };
-        if (position.row <= EXCEL.maxRows && position.col <= EXCEL.maxColumns) visit(position, item);
-      }),
-    );
+    let { row } = start;
+    for (const line of lines) {
+      while (this.#skipped.has(row)) row++;
+      line.forEach((item, offset) => {
+        const position = { row, col: start.col + offset };
+        if (row <= EXCEL.maxRows && position.col <= EXCEL.maxColumns) visit(position, item);
+      });
+      row++;
+    }
   }
 
   #forEachPosition(area: Area, visit: (position: Position) => void): void {
-    for (let row = area.top; row <= area.bottom; row++) for (let col = area.left; col <= area.right; col++) visit({ row, col });
+    for (let row = area.top; row <= area.bottom; row++) if (!this.#skipped.has(row)) for (let col = area.left; col <= area.right; col++) visit({ row, col });
   }
 
   /** Percorre só as células que existem, para valer também para colunas inteiras. */
   #editCellsIn(area: Area, edit: (cell: FreeCell) => FreeCell): void {
     for (const [address, cell] of Object.entries(this.#cells)) {
       const position = parseAddress(address)!;
-      if (contains(area, position)) this.#setCell(position, edit(cell));
+      if (contains(area, position) && !this.#skipped.has(position.row)) this.#setCell(position, edit(cell));
     }
   }
 
@@ -985,7 +1097,7 @@ export class SheetEditor {
       block.columns.forEach((_, column) => {
         const col = table.left + column;
         const data = { top: table.top + 1, bottom: table.bottom, left: col, right: col };
-        if (covers(area, data)) visit(index, column, data);
+        if (covers(area, data) && !this.#isSkippedIn(data)) visit(index, column, data);
       });
     }
   }
@@ -1062,7 +1174,7 @@ function inferColumn(base: { key: string; header: string }, cells: readonly (Fre
 
 /** O que sobra de uma célula escondida por uma mesclagem. */
 function onlyBorders({ style }: FreeCell): FreeCell {
-  return style?.borders ? { style: { borders: style.borders } } : {};
+  return style?.borders ? { style: { borders: style.borders, ...(style.borderLines && { borderLines: style.borderLines }) } } : {};
 }
 
 function hasNoContent(cell: FreeCell | undefined): boolean {

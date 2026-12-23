@@ -2,7 +2,9 @@ import {
   columnLetter,
   EXCEL,
   formatAddress,
+  formatLines,
   formatRange,
+  groupLines,
   formatValue,
   isError,
   MAX_MERGED_CELLS,
@@ -21,6 +23,8 @@ import type { RawWorkbook } from "./raw.ts";
 import { damaged } from "./read-error.ts";
 import type { ReadStyle } from "./styles.ts";
 import type { RawCell, RawSheet } from "./worksheet.ts";
+
+const range = (from: number, to: number): number[] => Array.from({ length: Math.max(to - from + 1, 0) }, (_, index) => from + index);
 
 /** O teto do documento para cada aba. */
 const MAX_MERGES = 10_000;
@@ -47,11 +51,11 @@ export class SheetTranslator {
     this.#results = results;
   }
 
-  read({ cells: rawCells, columns, rowHeights: heights, merges, frozen, features }: RawSheet): SheetSpec {
+  read({ cells: rawCells, columns, rowHeights: heights, merges, frozen, features, hiddenRows, hiddenColumns, filter }: RawSheet): SheetSpec {
     const { accepted, covered } = this.#readMerges(merges);
     for (const [feature, count] of features) {
       // Só os gráficos são contados na mensagem.
-      for (let left = feature === "chartBinary" ? count : 1; left > 0; left--) this.#losses.add(feature === "hiddenLine" ? "hidden" : (feature as LossCode));
+      for (let left = feature === "chartBinary" ? count : 1; left > 0; left--) this.#losses.add(feature as LossCode);
     }
 
     const cells: Record<string, FreeCell> = {};
@@ -65,7 +69,8 @@ export class SheetTranslator {
         if (cell.value !== undefined || cell.formula !== undefined) this.#losses.add("mergedContent", { sheet: this.#index, row: raw.row, col: raw.col });
         // Da célula escondida só interessa a borda, que aparece na ponta da área.
         this.#results.delete(`${this.#index}!${address}`);
-        cell = cell.style?.borders ? { style: { borders: cell.style.borders } } : {};
+        const { borders, borderLines } = cell.style ?? {};
+        cell = borders ? { style: { borders, ...(borderLines && { borderLines }) } } : {};
       }
       if (Object.keys(cell).length === 0) continue;
       cells[address] = cell;
@@ -85,6 +90,12 @@ export class SheetTranslator {
     }
     const rowHeights: Record<string, number> = {};
     for (const [row, height] of heights) if (row <= lastRow && Number.isFinite(height)) rowHeights[row] = Math.min(Math.max(height, 1), 409);
+    // Esconder tudo depois do conteúdo é comum, e guardaria um milhão de linhas vazias.
+    const last = Math.max(lastRow, filter?.area.top ?? 0);
+    const hidden = {
+      rows: groupLines([...hiddenRows].filter((row) => row <= last)).map((lines) => formatLines(lines, "row")),
+      columns: groupLines(hiddenColumns.flatMap(({ from, to }) => range(Math.max(from, 1), Math.min(to, lastColumn)))).map((lines) => formatLines(lines, "col")),
+    };
     const rows = Math.min(Math.trunc(frozen.rows) || 0, 1000);
     const cols = Math.min(Math.trunc(frozen.cols) || 0, 100);
     return {
@@ -95,6 +106,9 @@ export class SheetTranslator {
       ...(Object.keys(rowHeights).length > 0 && { rowHeights }),
       ...(accepted.length > 0 && { merges: accepted.map(formatRange) }),
       ...((rows > 0 || cols > 0) && { frozen: { rows, cols } }),
+      ...((hidden.rows.length > 0 || hidden.columns.length > 0) && { hidden }),
+      // O que ele mostra só dá para saber com as células prontas: veja `restoreFilters`.
+      ...(filter && { filter: { range: formatRange(filter.area), columns: {} } }),
     };
   }
 

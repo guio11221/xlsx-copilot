@@ -65,7 +65,7 @@ describe("converter", () => {
   it("converte um .xlsx gerado aqui", async () => {
     const { bytes } = await post("/v1/workbooks", example);
     const response = await convert("/v1/convert/report", bytes);
-    expect(response.json()).toMatchObject({ sheets: ["Vendas"], differences: [{ code: "appearance" }] });
+    expect(response.json()).toMatchObject({ sheets: ["Vendas"], differences: [] });
   });
 
   it.each([

@@ -1,8 +1,7 @@
-import { formatAddress, type Area, type CompiledCell } from "@xlsx-copilot/core";
+import { displayCell, formatAddress, type Area, type CellStyle, type CompiledCell } from "@xlsx-copilot/core";
 import { memo, type CSSProperties } from "react";
 import { intersects } from "../document/areas.ts";
 import type { SheetCells } from "./cells.ts";
-import { displayCell } from "./display.ts";
 import { measureText } from "./measure.ts";
 import type { Metrics } from "./metrics.ts";
 import { fontFamilyOf, fontOf, fontSizeOf, isBold, isItalic, lineHeightOf, linesOf, PADDING, verticalAlignOf } from "./text.ts";
@@ -34,22 +33,22 @@ export const CellLayer = memo(function CellLayer({ cells, metrics, view, gridlin
   const left = cols.startOf(firstCol);
   const height = rows.endOf(lastRow) - top;
   const width = cols.endOf(lastCol) - left;
-  const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
+  const shownRows = rows.shown(firstRow, lastRow);
 
   return (
     <>
       {gridlines && (
         <div aria-hidden="true">
-          {range(firstRow, lastRow).map((row) => (
+          {shownRows.map((row) => (
             <div key={row} className="gridline" style={{ left, width, top: rows.endOf(row) - 1, height: 1 }} />
           ))}
-          {range(firstCol, lastCol).map((col) => (
+          {cols.shown(firstCol, lastCol).map((col) => (
             <div key={-col} className="gridline" style={{ top, height, left: cols.endOf(col) - 1, width: 1 }} />
           ))}
         </div>
       )}
-      {range(firstRow, lastRow).map((row) => {
-        const line = cells.inRow(row).filter((cell) => cell.col >= firstCol && cell.col <= lastCol && !cells.mergeAt(cell));
+      {shownRows.map((row) => {
+        const line = cells.inRow(row).filter((cell) => cell.col >= firstCol && cell.col <= lastCol && !cells.hiddenColumns.has(cell.col) && !cells.mergeAt(cell));
         if (line.length === 0) return null;
         return (
           <div key={row} role="row" aria-rowindex={row}>
@@ -61,7 +60,7 @@ export const CellLayer = memo(function CellLayer({ cells, metrics, view, gridlin
       })}
       {/* Uma área mesclada aparece mesmo que a primeira célula dela esteja fora da tela. */}
       {cells.merges
-        .filter((merge) => intersects(merge, { top: firstRow, bottom: lastRow, left: firstCol, right: lastCol }))
+        .filter((merge) => intersects(merge, { top: firstRow, bottom: lastRow, left: firstCol, right: lastCol }) && rows.endOf(merge.bottom) > rows.startOf(merge.top) && cols.endOf(merge.right) > cols.startOf(merge.left))
         .map((merge) => {
           const cell = mergedCell(merge, cells);
           const address = formatAddress(cell);
@@ -81,15 +80,34 @@ export const CellLayer = memo(function CellLayer({ cells, metrics, view, gridlin
  */
 function mergedCell({ top, left, bottom, right }: Area, cells: SheetCells): CompiledCell {
   const first = cells.at({ row: top, col: left }) ?? { row: top, col: left, role: "free" as const, value: null };
-  const own = first.style?.borders;
-  const at = (row: number, col: number) => cells.at({ row, col })?.style?.borders ?? own;
-  if (!own && !at(top, right) && !at(bottom, left)) return first;
-  const borders = [
-    ...(own ?? []).filter((side) => side === "top" || side === "left"),
-    ...(at(top, right) ?? []).filter((side) => side === "right"),
-    ...(at(bottom, left) ?? []).filter((side) => side === "bottom"),
-  ];
-  return { ...first, style: { ...first.style, borders } };
+  const at = (row: number, col: number) => {
+    const style = cells.at({ row, col })?.style;
+    return style?.borders ? style : first.style;
+  };
+  const sources = { top: first.style, right: at(top, right), bottom: at(bottom, left), left: first.style };
+  const borders = SIDES.filter((side) => sources[side]?.borders?.includes(side));
+  if (borders.length === 0 && !first.style?.borders) return first;
+  const borderLines = Object.fromEntries(borders.flatMap((side) => (sources[side]?.borderLines?.[side] ? [[side, sources[side].borderLines[side]]] : [])));
+  return { ...first, style: { ...first.style, borders, borderLines } };
+}
+
+const SIDES = ["top", "right", "bottom", "left"] as const;
+const BORDER_WIDTHS = { thin: 1, medium: 2, thick: 3, dashed: 1, dotted: 1, double: 3 };
+
+/**
+ * As bordas escolhidas, para o CSS da célula. A linha entre duas células é o
+ * último pixel da primeira: a fina fica nela, e as mais largas, em volta.
+ */
+function borderStyle(style: CellStyle): CSSProperties {
+  const css: Record<string, string> = {};
+  for (const side of style.borders ?? []) {
+    const { style: stroke = "thin", color = "#000000" } = style.borderLines?.[side] ?? {};
+    const width = BORDER_WIDTHS[stroke];
+    const isStart = side === "top" || side === "left";
+    css[`--${side}`] = `${width}px ${["dashed", "dotted", "double"].includes(stroke) ? stroke : "solid"} ${color}`;
+    css[`--${side}-at`] = `${width === 3 || (width === 2 && isStart) ? -2 : -1}px`;
+  }
+  return css;
 }
 
 interface CellProps {
@@ -144,6 +162,7 @@ function Cell({ cell, metrics, cells, hasProblem, merge, gridlines }: CellProps)
     // Como no Excel, a cor do formato vale mais que a da letra.
     ...((shown.color ?? style?.color) && { color: shown.color ?? style?.color }),
     ...(style?.fill && { backgroundColor: style.fill }),
+    ...(style?.borders && borderStyle(style)),
   };
   const classes = ["cell", cell.role, align, `v-${verticalAlignOf(cell)}`];
   if (merge) classes.push("merged");
@@ -153,7 +172,7 @@ function Cell({ cell, metrics, cells, hasProblem, merge, gridlines }: CellProps)
   if (style?.underline) classes.push("underline");
   if (style?.strike) classes.push("strike");
   if (style?.fill) classes.push("filled");
-  if (style?.borders) classes.push("own-borders", ...style.borders.map((side) => `border-${side}`));
+  if (style?.borders) classes.push("own-borders");
   if (hasProblem) classes.push("problem");
 
   return (

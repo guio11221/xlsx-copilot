@@ -13,6 +13,7 @@ import {
 } from "react";
 import { ChartLayer, type ChartEvents } from "../chart/ChartLayer.tsx";
 import { boxOfChart } from "../chart/place.ts";
+import { Icon } from "../icons/Icon.tsx";
 import type { HighlightedReference } from "../editing/references.ts";
 import type { Axis } from "./axis.ts";
 import { CellLayer, type View } from "./CellLayer.tsx";
@@ -51,6 +52,8 @@ interface GridProps {
   onResizeRows: (rows: number[], height: number | null) => void;
   onContextMenu: (point: { x: number; y: number }) => void;
   onZoom: (direction: 1 | -1) => void;
+  /** Abre as opções do filtro de uma coluna, embaixo do botão dela. */
+  onFilter: (col: number, anchor: DOMRect) => void;
   /** O que fazer com os gráficos. Quem os desenha e arrasta é a própria camada deles. */
   charts: ChartEvents;
   /** Área copiada, com o contorno tracejado. */
@@ -191,7 +194,7 @@ export function Grid(props: GridProps) {
   const onPointerDown = (event: ReactPointerEvent) => {
     if (event.button === 1) return;
     const target = event.target as HTMLElement;
-    if (target.closest("textarea, .column-resizer, .row-resizer")) return;
+    if (target.closest("textarea, .column-resizer, .row-resizer, .filter-button")) return;
     // O padrão tiraria o foco do campo de digitação antes de gravarmos o texto.
     event.preventDefault();
     const element = scroller.current!;
@@ -300,7 +303,9 @@ export function Grid(props: GridProps) {
     return { left: x - 1, top: y - 1, width: cols.endOf(lastCol) - x + 1, height: rows.endOf(lastRow) - y + 1 };
   };
 
-  const headerClass = (selected: boolean, whole: boolean) => (selected ? (whole ? "whole" : "active") : "");
+  const headerClass = (selected: boolean, whole: boolean, ...others: (string | false)[]) => [selected && (whole ? "whole" : "active"), ...others].filter(Boolean).join(" ");
+  const { filter } = sheet;
+  const isFiltering = filter !== null && filter.columns.length > 0;
   const { bottom: activeBottom, right: activeRight } = cells.mergeAt(active) ?? { bottom: active.row, right: active.col };
   const activeBox = {
     left: cols.startOf(active.col) - 1,
@@ -352,12 +357,12 @@ export function Grid(props: GridProps) {
       : HEADER_HEIGHT + rows.startOf(index) + (index <= frozenRows ? scroll.top : 0);
 
   const columnHeaders = (from: number, to: number, offset: number) =>
-    range(from, to).map((col) => (
+    cols.shown(from, to).map((col) => (
       <div
         key={col}
         role="columnheader"
         aria-colindex={col}
-        className={headerClass(col >= area.left && col <= area.right, wholeColumns)}
+        className={headerClass(col >= area.left && col <= area.right, wholeColumns, cells.hiddenColumns.has(col + 1) && "before-hidden")}
         style={{ left: offset + cols.startOf(col), width: cols.sizeOf(col), height: HEADER_HEIGHT }}
       >
         {columnLetter(col)}
@@ -365,17 +370,39 @@ export function Grid(props: GridProps) {
       </div>
     ));
   const rowHeaders = (from: number, to: number) =>
-    range(from, to).map((row) => (
+    rows.shown(from, to).map((row) => (
       <div
         key={row}
         role="rowheader"
-        className={headerClass(row >= area.top && row <= area.bottom, wholeRows)}
+        className={headerClass(row >= area.top && row <= area.bottom, wholeRows, cells.hiddenRows.has(row + 1) && "before-hidden", isFiltering && row > filter.area.top && row <= filter.area.bottom && "filtered")}
         style={{ top: rows.startOf(row), height: rows.sizeOf(row), lineHeight: `${Math.min(rows.sizeOf(row), rows.sizeOf(EXCEL.maxRows)) - 1}px` }}
       >
         <span>{row}</span>
         {resizer("row", row)}
       </div>
     ));
+
+  /** Os botões do filtro, no canto dos títulos. */
+  const filterButtons = ({ top, left, right }: Area, view: View) =>
+    cols.shown(Math.max(left, view.firstCol), Math.min(right, view.lastCol)).map((col) => {
+      const isOn = filter!.columns.some(({ index }) => index === col - left);
+      return (
+        <button
+          key={col}
+          type="button"
+          tabIndex={-1}
+          className={isOn ? "filter-button on" : "filter-button"}
+          aria-label={`Filtrar a coluna ${columnLetter(col)}`}
+          title={isOn ? "Coluna filtrada" : "Filtrar"}
+          style={{ left: Math.max(cols.endOf(col) - 19, cols.startOf(col)), top: Math.max(rows.endOf(top) - 19, rows.startOf(top)) }}
+          onPointerDown={(event) => event.preventDefault()}
+          onDoubleClick={(event) => event.stopPropagation()}
+          onClick={(event) => props.onFilter(col, event.currentTarget.getBoundingClientRect())}
+        >
+          <Icon name={isOn ? "filterSmall" : "chevronDownSmall"} />
+        </button>
+      );
+    });
 
   /** As células e o que se desenha sobre elas, na parte da planilha que um painel mostra. */
   const layers = (view: View, isInPane: (corner: Position) => boolean) => {
@@ -396,6 +423,7 @@ export function Grid(props: GridProps) {
             <rect width="100%" height="100%" />
           </svg>
         )}
+        {filter && filter.area.top >= view.firstRow && filter.area.top <= view.lastRow && rows.sizeOf(filter.area.top) > 0 && filterButtons(filter.area, view)}
         {drag?.kind === "fill" && drag.target && <div className="fill-preview" style={boxOf(drag.target, view)} />}
         <ChartLayer
           charts={sheet.charts}

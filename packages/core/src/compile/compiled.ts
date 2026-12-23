@@ -72,6 +72,23 @@ export interface CompiledChart {
   categoryFormat?: NumericFormat;
 }
 
+export interface CompiledFilter {
+  /** Os títulos e os dados. */
+  area: Area;
+  /** Colunas com alguma escolha feita. */
+  columns: {
+    /** Posição no filtro, a partir de zero. */
+    index: number;
+    /** Os textos aceitos que existem na coluna. */
+    texts: string[];
+    /** As datas aceitas, como `2026-12-23`. */
+    dates: string[];
+    acceptsBlank: boolean;
+  }[];
+  /** As linhas que não passaram. */
+  hiddenRows: ReadonlySet<number>;
+}
+
 export interface CompiledSheet {
   name: string;
   cells: CompiledCell[];
@@ -83,6 +100,10 @@ export interface CompiledSheet {
   merges: Area[];
   /** Linhas e colunas que ficam paradas ao rolar. */
   frozen: { rows: number; cols: number };
+  /** Linhas que não aparecem, escondidas à mão ou pelo filtro. */
+  hiddenRows: ReadonlySet<number>;
+  hiddenColumns: ReadonlySet<number>;
+  filter: CompiledFilter | null;
   charts: CompiledChart[];
 }
 

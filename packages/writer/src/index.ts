@@ -1,4 +1,4 @@
-import type { CompiledWorkbook } from "@xlsx-copilot/core";
+import { formatRange, printSheetPrefix, type Area, type CompiledSheet, type CompiledWorkbook } from "@xlsx-copilot/core";
 import { createZip } from "@xlsx-copilot/zip";
 import { ChartParts } from "./charts.ts";
 import { Package, type Relationship } from "./package.ts";
@@ -19,7 +19,7 @@ export async function writeXlsx({ sheets }: CompiledWorkbook): Promise<Uint8Arra
 
   file.link("", [{ id: "rId1", type: "officeDocument", target: "xl/workbook.xml" }]);
   const links = sheets.map((_, index): Relationship => ({ id: `rId${index + 1}`, type: "worksheet", target: `worksheets/sheet${index + 1}.xml` }));
-  file.add("xl/workbook.xml", "spreadsheetml.sheet.main", workbookXml(sheets.map(({ name }) => name)), [
+  file.add("xl/workbook.xml", "spreadsheetml.sheet.main", workbookXml(sheets), [
     ...links,
     { id: `rId${sheets.length + 1}`, type: "styles", target: "styles.xml" },
     { id: `rId${sheets.length + 2}`, type: "sharedStrings", target: "sharedStrings.xml" },
@@ -36,12 +36,18 @@ export async function writeXlsx({ sheets }: CompiledWorkbook): Promise<Uint8Arra
   return createZip(file.files());
 }
 
-function workbookXml(names: readonly string[]): string {
-  const sheets = names.map((name, index) => `<sheet name="${escapeXml(name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`).join("");
+function workbookXml(all: readonly CompiledSheet[]): string {
+  const sheets = all.map(({ name }, index) => `<sheet name="${escapeXml(name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`).join("");
+  // O Excel guarda o intervalo de cada filtro também em um nome escondido.
+  const filters = all.flatMap(({ name, filter }, index) =>
+    filter ? [`<definedName name="_xlnm._FilterDatabase" localSheetId="${index}" hidden="1">${escapeXml(printSheetPrefix(name) + absoluteRange(filter.area))}</definedName>`] : [],
+  );
   // Gravamos os resultados das fórmulas, mas o Excel deve refazer a conta ao
   // abrir: se algum cálculo nosso divergir, vale o dele.
-  return `${HEADER}<workbook xmlns="${MAIN}" xmlns:r="${RELATIONSHIPS}"><bookViews><workbookView/></bookViews><sheets>${sheets}</sheets><calcPr fullCalcOnLoad="1"/></workbook>`;
+  return `${HEADER}<workbook xmlns="${MAIN}" xmlns:r="${RELATIONSHIPS}"><bookViews><workbookView/></bookViews><sheets>${sheets}</sheets>${filters.length > 0 ? `<definedNames>${filters.join("")}</definedNames>` : ""}<calcPr fullCalcOnLoad="1"/></workbook>`;
 }
+
+const absoluteRange = (area: Area): string => formatRange(area).replace(/([A-Z]+)(\d+)/g, "$$$1$$$2");
 
 function* later(create: () => string): Generator<string> {
   yield create();
