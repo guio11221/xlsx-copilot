@@ -1,8 +1,11 @@
 import { EXCEL } from "../excel/limits.ts";
-import { limitText, toText } from "./convert.ts";
+import { checkFormatCode } from "../excel/format-code.ts";
+import { formatFromPortuguese } from "../excel/format-edit.ts";
+import { formatValue, IMPOSSIBLE_DATE } from "../excel/format-value.ts";
+import { limitText, toNumber, toText } from "./convert.ts";
 import { wildcardPattern } from "./criteria.ts";
 import type { RangeView } from "./range-view.ts";
-import { isError, type CellValue } from "./values.ts";
+import { isError, type CellError, type CellValue } from "./values.ts";
 
 /** SUBSTITUTE. Diferencia maiúsculas. Sem `occurrence`, troca todas as vezes que aparece. */
 export function substitute(text: string, old: string, replacement: string, occurrence: number | null): CellValue {
@@ -37,6 +40,26 @@ export function capitalize(text: string): string {
 export function repeat(text: string, times: number): CellValue {
   if (times < 0 || text.length * times > EXCEL.maxCellText) return { error: "#VALUE!" };
   return text.repeat(times);
+}
+
+let last = { code: "", format: "" };
+
+/**
+ * TEXT. O Excel lê o código no idioma de quem abre o arquivo, e não em inglês, como
+ * os formatos das células. Aqui vale o português: `aaaa` e `0,00`.
+ */
+export function writeText(value: Exclude<CellValue, CellError>, code: string): CellValue {
+  if (typeof value === "boolean") return toText(value);
+  if (code === "") return "";
+  // Uma coluna inteira costuma repetir o mesmo código.
+  if (last.code !== code) last = { code, format: formatFromPortuguese(code, true) };
+  const { format } = last;
+  // Só espaços não formam um código, mas aqui são um texto como outro qualquer.
+  if (code.trim() === "") return code;
+  if (checkFormatCode(format) !== null) return { error: "#VALUE!" };
+  const number = toNumber(value);
+  const { text } = formatValue(isError(number) ? toText(value) : number, format);
+  return text === IMPOSSIBLE_DATE ? { error: "#VALUE!" } : limitText(text);
 }
 
 /** TEXTJOIN e CONCAT: junta valores e intervalos, linha por linha. */

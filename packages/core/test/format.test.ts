@@ -231,3 +231,7 @@ describe("no documento", () => {
     expect(sheets[0]!.cells.find(({ col }) => col === 4)!.numberFormat).toBeUndefined();
   });
 });
+
+it("aceita R$ sem aspas, como o Excel", () => {
+  expect(readPortugueseFormat("R$ #.##0,00")).toEqual({ code: '"R$" #,##0.00' });
+});

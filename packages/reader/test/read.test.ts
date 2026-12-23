@@ -288,3 +288,27 @@ describe("arquivos que não abrem", () => {
     await expect(build(parts).then(readSpreadsheet)).rejects.toThrow(/falta uma parte/);
   });
 });
+
+describe("códigos da função TEXTO", () => {
+  const cell = (address: string, value: number) => `<c r="${address}"><v>${value}</v></c>`;
+  const text = (address: string, source: string, value: string | null) => `<c r="${address}" t="str"><f>${source}</f>${value === null ? "" : `<v>${value}</v>`}</c>`;
+  const row = (...formulas: string[]) => read({ sheets: [`<row r="1">${cell("A1", 1234.5)}${cell("B1", 46379)}${formulas.join("")}</row>`] });
+
+  it("traduz os de um arquivo em inglês, reconhecido pelos resultados", async () => {
+    const { cells, losses } = await row(text("C1", 'TEXT(A1,"#,##0.00")', "1.234,50"), text("D1", '"x"&amp;TEXT(B1, "dd/mm/yyyy")', "x23/12/2026"), text("E1", 'TEXT(A1,"0")', "1235"));
+    expect([cells.C1!.formula, cells.D1!.formula, cells.E1!.formula]).toEqual(['TEXT(A1,"#.##0,00")', '"x"&TEXT(B1,"dd/mm/aaaa")', 'TEXT(A1,"0")']);
+    expect(losses).toEqual({ textCode: 2 });
+  });
+
+  it("mantém os de um arquivo em português", async () => {
+    const { cells, losses } = await row(text("C1", 'TEXT(A1,"0,00")', "1234,50"), text("D1", 'TEXT(B1,"aaaa")', "2026"), text("E1", 'TEXT(B1,"dd/yyyy")', "23/yyyy"));
+    expect([cells.C1!.formula, cells.D1!.formula, cells.E1!.formula]).toEqual(['TEXT(A1,"0,00")', 'TEXT(B1,"aaaa")', 'TEXT(B1,"dd/yyyy")']);
+    expect(losses).toEqual({});
+  });
+
+  it("sem resultado que decida, o ano em inglês basta", async () => {
+    const { cells, losses } = await row(text("C1", 'TEXT(B1,"mmmm yyyy")', "December 2026"), text("D1", 'TEXT(TODAY(),"yyyy")', "2020"));
+    expect([cells.C1!.formula, cells.D1!.formula]).toEqual(['TEXT(B1,"mmmm aaaa")', 'TEXT(TODAY(),"aaaa")']);
+    expect(losses).toEqual({ textCode: 2, formulaResult: 1 });
+  });
+});

@@ -97,6 +97,7 @@ export const FUNCTIONS = {
   SUBSTITUTE: { portuguese: "SUBSTITUIR", min: 3, max: 4, usage: "texto; antigo; novo; ocorrência", description: "Troca um trecho do texto." },
   FIND: { portuguese: "PROCURAR", min: 2, max: 3, usage: "procurado; texto; início", description: "Posição de um trecho, diferenciando maiúsculas." },
   SEARCH: { portuguese: "LOCALIZAR", min: 2, max: 3, usage: "procurado; texto; início", description: "Posição de um trecho, sem diferenciar maiúsculas." },
+  TEXT: { portuguese: "TEXTO", min: 2, max: 2, usage: "valor; formato", description: 'Escreve um número ou uma data com um formato, como "dd/mm/aaaa" ou "#.##0,00".' },
   LEN: { portuguese: "NÚM.CARACT", min: 1, max: 1, usage: "texto", description: "Quantidade de caracteres." },
   LEFT: { portuguese: "ESQUERDA", min: 1, max: 2, usage: "texto; quantidade", description: "Primeiros caracteres." },
   RIGHT: { portuguese: "DIREITA", min: 1, max: 2, usage: "texto; quantidade", description: "Últimos caracteres." },

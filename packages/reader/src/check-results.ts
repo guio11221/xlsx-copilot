@@ -1,4 +1,5 @@
 import { formatAddress, isError, parseAddress, previewWorkbook, type CellValue, type Preview, type WorkbookSpec } from "@xlsx-copilot/core";
+import { translateTextCodes } from "./text-codes.ts";
 import type { LossList } from "./losses.ts";
 
 /**
@@ -7,7 +8,8 @@ import type { LossList } from "./losses.ts";
  */
 export function compareResults(spec: WorkbookSpec, results: ReadonlyMap<string, CellValue>, losses: LossList): void {
   if (!hasFormula(spec)) return;
-  breakCircles(spec, results, losses).sheets.forEach(({ cells }, sheet) => {
+  const preview = translateTextCodes(spec, breakCircles(spec, results, losses), results, losses);
+  preview.sheets.forEach(({ cells }, sheet) => {
     for (const cell of cells) {
       // O resultado de HOJE() no arquivo é o do dia em que ele foi salvo.
       if (cell.formula === undefined || cell.isDaily) continue;
@@ -43,7 +45,7 @@ function breakCircles(spec: WorkbookSpec, results: ReadonlyMap<string, CellValue
   }
 }
 
-function isSame(ours: CellValue, saved: CellValue): boolean {
+export function isSame(ours: CellValue, saved: CellValue): boolean {
   if (typeof ours === "number" && typeof saved === "number") return Math.abs(ours - saved) <= 1e-9 * Math.max(1, Math.abs(saved));
   if (isError(ours) && isError(saved)) return ours.error === saved.error;
   return ours === saved || (ours === null && (saved === 0 || saved === ""));

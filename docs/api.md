@@ -71,6 +71,8 @@ largura das colunas. As fórmulas usam nomes de função em inglês e vírgula e
 os argumentos, e podem ler outras abas: `Taxas!B1` ou `'Taxas de maio'!B1`.
 A lista de funções aceitas está em `packages/core/src/formula/functions.ts`.
 Escreva `XLOOKUP`, sem o prefixo `_xlfn.`, que é acrescentado ao gravar.
+Só em `TEXT` o formato é escrito em português, como em `TEXT(A1,"dd/mm/aaaa")`, porque
+o Excel o lê no idioma de quem abre o arquivo.
 
 ```json
 {

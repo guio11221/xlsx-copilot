@@ -8,7 +8,7 @@ import { indexCell, lookupTable, matchPosition, xlookup } from "./lookup.ts";
 import { applyOperator } from "./operators.ts";
 import { viewCells, viewValue, type CellReader, type RangeView } from "./range-view.ts";
 import { median, nth, payment, product, rank, sumProduct } from "./statistics.ts";
-import { capitalize, findText, joinText, repeat, substitute } from "./text-functions.ts";
+import { capitalize, findText, joinText, repeat, substitute, writeText } from "./text-functions.ts";
 import { isError, type CellError, type CellValue } from "./values.ts";
 
 const NO_CELLS: CellReader = { at: () => null, within: () => [], lastRow: 0 };
@@ -323,6 +323,10 @@ export function evaluate(
         const ignoreEmpty = toBoolean(run(second));
         if (isError(ignoreEmpty)) return ignoreEmpty;
         return withText(first, (separator) => joinText(separator, ignoreEmpty, args.slice(2).map(rangeOrValue)));
+      }
+      case "TEXT": {
+        const value = run(first);
+        return isError(value) ? value : withText(second, (code) => writeText(value, code));
       }
       case "SUBSTITUTE":
         return withTexts([first, second, third], (text, old, replacement) =>

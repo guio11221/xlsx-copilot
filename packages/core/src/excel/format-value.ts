@@ -11,7 +11,7 @@ export interface FormattedValue {
 }
 
 /** O que o Excel mostra quando o número não é uma data possível: a célula cheia de `#`. */
-const IMPOSSIBLE_DATE = "########";
+export const IMPOSSIBLE_DATE = "########";
 
 /**
  * Escreve um valor com um código de formato, como o Excel em português: vírgula

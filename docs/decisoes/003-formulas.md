@@ -36,10 +36,22 @@ abrir. O arquivo guarda os nomes em inglês; o aplicativo os traduz.
   diferença com o resultado antigo.
 - Em um critério, `31/12/2025` é lido como dia/mês/ano.
 
+## A função TEXTO e o idioma
+
+O Excel lê o código de `TEXT(A1,"dd/mm/aaaa")` no idioma do computador de quem abre o
+arquivo, ao contrário dos formatos das células, que são sempre gravados em inglês.
+
+- O motor segue o Excel em português: `aaaa` é o ano, a vírgula é o decimal, e `yyyy`
+  aparece como texto. Aceitar `yyyy` esconderia um erro que só surgiria no Excel.
+- Ao ler um arquivo feito em inglês, os códigos são traduzidos, com aviso (`textCode`).
+  O arquivo não diz o idioma: vale aquele em que mais fórmulas dão o resultado gravado.
+- Um código que vem de outra célula não é traduzido. Se o resultado mudar, o relatório acusa.
+- Em um Excel de outro idioma, os códigos em português não funcionam. Não há um código
+  que sirva para todos.
+
 ## O que falta
 
-- `TEXT` e `VALUE` dependem do idioma do computador (`dd/mm/aaaa` ou
-  `dd/mm/yyyy`), e o mesmo arquivo pode dar resultados diferentes.
+- `VALUE`, que lê números e datas conforme o idioma do computador.
 - Contas com intervalos inteiros, como `SUMPRODUCT((A1:A9="x")*B1:B9)`, e
   resultados que se espalham por várias células.
 

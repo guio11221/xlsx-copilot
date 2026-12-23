@@ -21,6 +21,7 @@ const became = (count: number) => (count === 1 ? "virou o valor que mostrava" : 
 /** Uma mensagem por tipo. A ordem é a de importância, e é a mostrada ao usuário. */
 const MESSAGES = {
   formulaResult: (count: number) => `${formulas(count)} ${count === 1 ? "dá" : "dão"} aqui um resultado diferente do gravado no arquivo. Confira antes de usar.`,
+  textCode: (count: number) => `${formulas(count)} com TEXTO ${count === 1 ? "tinha" : "tinham"} o formato em inglês, que o Excel em português não entende. ${count === 1 ? "Foi traduzida" : "Foram traduzidas"}.`,
   formulaExternal: (count: number) => `${formulas(count)} com referência a outro arquivo ou a várias abas de uma vez ${became(count)}.`,
   formulaFunction: (count: number, details: string) => `${formulas(count)} com funções ainda não disponíveis (${details}) ${became(count)}.`,
   formulaOther: (count: number) => `${formulas(count)} com recursos ainda não disponíveis ${became(count)}.`,
@@ -87,8 +88,8 @@ export function cutText(text: string, cell: LossCell, losses: LossList): string 
 
 /** Nomes que o usuário conhece das funções que mais aparecem e ainda não temos. */
 const PORTUGUESE: Record<string, string> = {
-  CEILING: "TETO", CHOOSE: "ESCOLHER", COLUMN: "COL", COLUMNS: "COLS", FILTER: "FILTRO", FLOOR: "ARREDMULTB", FV: "VF", HOUR: "HORA",
-  HYPERLINK: "HIPERLINK", INDIRECT: "INDIRETO", MINUTE: "MINUTO", NOW: "AGORA", NPER: "NPER", OFFSET: "DESLOC", PV: "VP", RAND: "ALEATÓRIO",
+  CEILING: "TETO", CHOOSE: "ESCOLHER", COLUMN: "COL", COLUMNS: "COLS", FILTER: "FILTRO", FLOOR: "ARREDMULTB", FV: "VF",
+  HYPERLINK: "HIPERLINK", INDIRECT: "INDIRETO", NPER: "NPER", OFFSET: "DESLOC", PV: "VP", RAND: "ALEATÓRIO",
   RANDBETWEEN: "ALEATÓRIOENTRE", RATE: "TAXA", ROW: "LIN", ROWS: "LINS", SORT: "CLASSIFICAR", STDEV: "DESVPAD", "STDEV.S": "DESVPAD.A",
-  SUBTOTAL: "SUBTOTAL", SWITCH: "PARÂMETRO", TEXT: "TEXTO", TIME: "TEMPO", UNIQUE: "ÚNICO", VALUE: "VALOR", WEEKNUM: "NÚMSEMANA",
+  SUBTOTAL: "SUBTOTAL", SWITCH: "PARÂMETRO", UNIQUE: "ÚNICO", VALUE: "VALOR", WEEKNUM: "NÚMSEMANA",
 };

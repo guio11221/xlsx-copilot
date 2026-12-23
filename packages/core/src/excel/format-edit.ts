@@ -79,10 +79,15 @@ function translateBracket(source: string, from: 0 | 1): string {
   return names ? `[${names[1 - from]}${number}]` : source;
 }
 
-const PARTS = /"[^"]*"?|\\.?|[_*].?|\[[^\]]*\]?|ge(?:ne)?ral|am\/pm|a\/p|e[+-]|a+(?!m\/pm|\/p)|;|[.,]|[^"\\_*[;]/gis;
+const PARTS = /"[^"]*"?|\\.?|[_*].?|\[[^\]]*\]?|r\$|ge(?:ne)?ral|am\/pm|a\/p|e[+-]|a+(?!m\/pm|\/p)|;|[.,]|[^"\\_*[;]/gis;
 
-/** O inverso de `formatToPortuguese`. Também aceita as letras em inglês, `yyyy`. */
-export function formatFromPortuguese(code: string): string {
+/**
+ * O inverso de `formatToPortuguese`.
+ *
+ * @param isStrict segue o Excel em português à risca, que mostra `yyyy` como texto. Sem
+ *   isso, a letra é aceita como ano, para quem tem o costume de escrever em inglês.
+ */
+export function formatFromPortuguese(code: string, isStrict = false): string {
   const sections: string[][] = [[]];
   for (const [part] of code.matchAll(PARTS)) {
     if (part === ";") sections.push([]);
@@ -94,6 +99,8 @@ export function formatFromPortuguese(code: string): string {
       return parts
         .map((part, index) => {
           if (/^a+$/i.test(part)) return "y".repeat(part.length);
+          // O Excel aceita sem aspas as letras que não têm função em nenhum código, como em `R$ 0,00`.
+          if (/^r\$$/i.test(part) || (isStrict && /^[cfi-lo-rt-z]$/i.test(part))) return `"${part}"`;
           if (/^ge(?:ne)?ral$/i.test(part)) return "General";
           if (part.startsWith("[")) return translateBracket(part, 1);
           // Em uma data, os sinais são só texto, a não ser nas frações de segundo.
