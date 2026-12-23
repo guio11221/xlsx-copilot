@@ -12,13 +12,31 @@ export type OpenResult =
 
 export type SaveResult = { status: "saved"; name: string } | { status: "failed"; message: string } | { status: "canceled" };
 
+/** Um arquivo da lista de recentes. O caminho serve só para mostrar: para abrir, usa-se o `id`. */
+export interface RecentFile {
+  id: string;
+  name: string;
+  fileName: string;
+  folder: string;
+  kind: "xlsx" | "project";
+  /** Quando foi aberto ou salvo pela última vez, em milissegundos. */
+  usedAt: number;
+  pinned: boolean;
+}
+
 /**
  * Tudo que a tela pode pedir ao sistema. A lista é curta de propósito: a tela
  * não tem acesso ao disco e nunca informa caminhos. Quem escolhe o arquivo é o
- * usuário, na janela do sistema, e só o processo principal sabe onde ele está.
+ * usuário, na janela do sistema ou entre os recentes, e só o processo principal sabe onde ele está.
  */
 export interface DesktopApi {
   openProject(): Promise<OpenResult>;
+  /** Os fixados primeiro e, em cada grupo, os mais recentes. */
+  listRecent(): Promise<RecentFile[]>;
+  openRecent(id: string): Promise<OpenResult>;
+  pinRecent(id: string, pinned: boolean): Promise<void>;
+  /** Tira da lista, sem mexer no arquivo. */
+  removeRecent(id: string): Promise<void>;
   /** Avisa que a planilha lida virou o documento atual. Sem arquivo de projeto: salvar pergunta onde. */
   finishImport(): Promise<void>;
   /** Grava no arquivo atual. Sem arquivo atual, ou com `as`, pergunta onde. */
@@ -40,6 +58,10 @@ export interface DesktopApi {
 /** Nomes das mensagens entre os processos, em um lugar só para não divergirem. */
 export const CHANNELS = {
   open: "project:open",
+  listRecent: "recent:list",
+  openRecent: "recent:open",
+  pinRecent: "recent:pin",
+  removeRecent: "recent:remove",
   finishImport: "project:finish-import",
   save: "project:save",
   startNew: "project:new",

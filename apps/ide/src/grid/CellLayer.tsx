@@ -5,7 +5,7 @@ import type { SheetCells } from "./cells.ts";
 import { displayValue } from "./display.ts";
 import { measureText } from "./measure.ts";
 import type { Metrics } from "./metrics.ts";
-import { CELL_FONT, fontOf, fontSizeOf, isBold, isItalic, lineHeightOf, linesOf, PADDING } from "./text.ts";
+import { fontFamilyOf, fontOf, fontSizeOf, isBold, isItalic, lineHeightOf, linesOf, PADDING, verticalAlignOf } from "./text.ts";
 
 export interface View {
   firstRow: number;
@@ -118,7 +118,7 @@ function Cell({ cell, metrics, cells, hasProblem, merge, gridlines }: CellProps)
   if (text && !lines) {
     const needed = measureText(text, fontOf(cell, zoom)) + PADDING * 2 + 1;
     // Só textos avançam sobre as vizinhas vazias. Um número cortado enganaria.
-    if (needed > width && typeof cell.value === "number") text = "#".repeat(Math.max(Math.floor((width - PADDING * 2) / measureText("#", `${size}px ${CELL_FONT}`)), 1));
+    if (needed > width && typeof cell.value === "number") text = "#".repeat(Math.max(Math.floor((width - PADDING * 2) / measureText("#", fontOf(cell, zoom))), 1));
     else if (needed > width && typeof cell.value === "string" && align === "left" && !merge) {
       for (let col = cell.col + 1; extent < needed && col <= cols.count && !cells.isFilled({ row: cell.row, col }) && !cells.mergeAt({ row: cell.row, col }); col++) {
         extent += cols.sizeOf(col);
@@ -133,17 +133,18 @@ function Cell({ cell, metrics, cells, hasProblem, merge, gridlines }: CellProps)
     width,
     height,
     fontSize: size,
-    // Alinhado embaixo, como no Excel quando a linha é mais alta que a letra.
     lineHeight: `${lines ? lineHeightOf(fontSizeOf(cell)) * zoom : Math.min(height - 1, Math.round(size * 1.32))}px`,
+    ...(style?.font && { fontFamily: fontFamilyOf(style) }),
     ...(style?.color && { color: style.color }),
     ...(style?.fill && { backgroundColor: style.fill }),
   };
-  const classes = ["cell", cell.role, align];
+  const classes = ["cell", cell.role, align, `v-${verticalAlignOf(cell)}`];
   if (merge) classes.push("merged");
   if (merge && gridlines) classes.push("lined");
   if (isBold(cell)) classes.push("bold");
   if (isItalic(cell)) classes.push("italic");
   if (style?.underline) classes.push("underline");
+  if (style?.strike) classes.push("strike");
   if (style?.fill) classes.push("filled");
   if (style?.borders) classes.push("own-borders", ...style.borders.map((side) => `border-${side}`));
   if (hasProblem) classes.push("problem");

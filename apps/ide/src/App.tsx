@@ -1,6 +1,7 @@
 import { formatAddress, isSameSheet, previewWorkbook, printSheetPrefix, type Position, type WorkbookSpec } from "@xlsx-copilot/core";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { MenuCommand } from "../shared/desktop-api.ts";
+import type { Look } from "./document/clip.ts";
 import { useDocument } from "./document/useDocument.ts";
 import { EditorInput } from "./editing/EditorInput.tsx";
 import { FormulaHelp } from "./editing/FormulaHelp.tsx";
@@ -11,7 +12,7 @@ import { Grid } from "./grid/Grid.tsx";
 import { measureText } from "./grid/measure.ts";
 import { createMetrics } from "./grid/metrics.ts";
 import { clampPosition, fitSelection, isOneCell, isWholeColumns, isWholeRows, jump, selectCell, selectLines, selectRange, step, stepInsideVisible, type Selection } from "./grid/selection.ts";
-import { CELL_FONT, DEFAULT_FONT_SIZE, fontSizeOf } from "./grid/text.ts";
+import { DEFAULT_FONT_SIZE, fontFamilyOf, fontSizeOf, verticalAlignOf } from "./grid/text.ts";
 import { wrapLines } from "./grid/wrap.ts";
 import { Inspector } from "./inspector/Inspector.tsx";
 import { locateProblem, type ProblemLocation } from "./problems/locate.ts";
@@ -26,6 +27,7 @@ import { Ribbon } from "./shell/Ribbon.tsx";
 import { SheetTabs } from "./shell/SheetTabs.tsx";
 import { StatusBar, ZOOM } from "./shell/StatusBar.tsx";
 import { TitleBar } from "./shell/TitleBar.tsx";
+import { StartScreen } from "./start/StartScreen.tsx";
 
 const START = selectCell({ row: 1, col: 1 });
 const ARROWS: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
@@ -47,10 +49,15 @@ export function App() {
   /** Cada aba lembra a própria seleção. */
   const [selections, setSelections] = useState<Record<number, Selection>>({});
   const [copied, setCopied] = useState<Copied | null>(null);
-  const [view, setView] = useState({ gridlines: true, panel: false, problems: false, find: false });
+  const [view, setView] = useState({ gridlines: true, panel: false, problems: false });
+  const [findBar, setFindBar] = useState<"closed" | "find" | "replace">("closed");
+  /** O pincel ligado: a aparência copiada e a seleção de onde ela veio. */
+  const [painter, setPainter] = useState<{ looks: Look[][]; from: Selection } | null>(null);
   const [zoom, setZoom] = useState(1);
   /** Diferenças da planilha aberta em relação ao arquivo original. */
   const [imported, setImported] = useState<ImportReport | null>(null);
+  /** `first` é a tela inicial ao abrir o aplicativo, antes de haver um documento em uso. */
+  const [start, setStart] = useState<"first" | "open" | "closed">("first");
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [highlighted, setHighlighted] = useState(0);
   const cellInput = useRef<HTMLTextAreaElement>(null);
@@ -109,10 +116,25 @@ export function App() {
       setSelections({});
       setCopied(null);
       setImported(null);
+      setStart("closed");
     },
     [load],
   );
   const { execute, name, unsaved } = useProject({ spec, onLoad: loadProject, onUndo: undo, onRedo: redo, onNotice: setNotice, onImport: setImported });
+
+  // O pincel age quando o botão do mouse é solto, com a área de destino completa.
+  const paint = useEffectEvent(() => {
+    if (!painter || selection === painter.from) return;
+    setPainter(null);
+    actions.paintLooks(painter.looks);
+  });
+  useEffect(() => {
+    if (!painter) return;
+    // A última mudança da seleção pode ainda não ter chegado à tela.
+    const onPointerUp = () => setTimeout(paint, 30);
+    window.addEventListener("pointerup", onPointerUp);
+    return () => window.removeEventListener("pointerup", onPointerUp);
+  }, [painter]);
 
   const problems = useMemo(
     () => preview.problems.map((problem) => ({ ...problem, location: locateProblem(problem.path, spec, preview.sheets) })),
@@ -126,8 +148,8 @@ export function App() {
 
   const { latest: latestEditing } = editor;
   useEffect(() => {
-    if (!latestEditing.current) focusGrid();
-  }, [focusGrid, latestEditing, shownIndex]);
+    if (!latestEditing.current && start === "closed") focusGrid();
+  }, [focusGrid, latestEditing, shownIndex, start]);
   // Um aviso some sozinho; um erro também, mas dá tempo de ler.
   useEffect(() => {
     if (!notice) return;
@@ -294,6 +316,7 @@ export function App() {
         return true;
       case "Escape":
         setCopied(null);
+        setPainter(null);
         setNotice(null);
         return true;
       case " ":
@@ -314,6 +337,8 @@ export function App() {
         return (actions.styleCells({ italic: !activeCell?.style?.italic }), true);
       case "u":
         return (actions.styleCells({ underline: !activeCell?.style?.underline }), true);
+      case "5":
+        return (actions.styleCells({ strike: activeCell?.style?.strike ? null : true }), true);
       case "d":
         return (actions.repeat("row"), true);
       case "r":
@@ -346,6 +371,8 @@ export function App() {
   const onWindowKey = useEffectEvent((event: globalThis.KeyboardEvent) => {
     if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey) return;
     const key = event.key.toLowerCase();
+    // Na tela inicial, a planilha está escondida: só valem os atalhos de arquivo.
+    if (start !== "closed" && !(key in FILE_KEYS)) return;
     const isUndo = key === "z" && !event.shiftKey;
     if (isUndo || key === "y" || key === "z") {
       // Impede o desfazer do próprio campo de texto, que brigaria com o nosso.
@@ -356,9 +383,9 @@ export function App() {
       // Com o evento cancelado, o atalho igual do menu do aplicativo não dispara.
       event.preventDefault();
       if (editor.commit()) void execute(event.shiftKey && key === "s" ? "saveAs" : FILE_KEYS[key]!);
-    } else if (key === "f") {
+    } else if (key === "f" || key === "h") {
       event.preventDefault();
-      if (editor.commit()) setView((now) => ({ ...now, find: true }));
+      if (editor.commit()) setFindBar(key === "f" ? "find" : "replace");
     }
   });
   useEffect(() => {
@@ -407,6 +434,7 @@ export function App() {
 
   const { activeCell, target } = actions;
   const fontSize = (activeCell ? fontSizeOf(activeCell) : DEFAULT_FONT_SIZE) * (4 / 3) * zoom;
+  const fontFamily = fontFamilyOf(activeCell?.style);
   const inputProps = {
     editor,
     onKeyDown,
@@ -418,232 +446,260 @@ export function App() {
   };
 
   return (
-    <div className="app">
-      <TitleBar name={name} unsaved={unsaved} canUndo={canUndo} canRedo={canRedo} onSave={() => void execute("save")} onUndo={undo} onRedo={redo} />
-      <Ribbon
-        actions={actions}
-        onFile={(command) => void execute(command)}
-        canExport={problems.length === 0}
-        onEdit={editClipboard}
-        onFind={() => editor.commit() && setView({ ...view, find: true })}
-        onAddSheet={addSheet}
-        onLeave={focusGrid}
-        view={view}
-        onView={(change) => setView({ ...view, ...change })}
-        onZoom={changeZoom}
-      />
-      <FormulaBar
-        address={oneCell ? formatAddress(active) : describeArea(area)}
-        editing={editing !== null}
-        onGoTo={actions.goTo}
-        onCancel={() => {
-          editor.cancel();
-          focusGrid();
-        }}
-        onConfirm={() => editor.commit() && focusGrid()}
-        onInsertFunction={() => {
-          if (editor.latest.current) return;
-          startTyping("cell")("=", 1);
-          editor.placeCaret(1);
-        }}
-        onLeave={focusGrid}
-      >
-        <EditorInput
-          {...inputProps}
-          field="bar"
-          inputRef={barInput}
-          className="formula-input"
-          aria-label="Barra de fórmulas"
-          idleText={actions.editTextAt(active)}
-          onStart={startTyping("bar")}
-          onFocus={(event) => {
-            const at = event.currentTarget.selectionStart ?? 0;
-            if (editor.latest.current) editor.setField("bar");
-            else {
-              const text = actions.editTextAt(active);
-              setPeeked(null);
-              editor.start(text, text, "edit", "bar");
-            }
-            editor.moveCaret(at);
-          }}
+    <>
+      <div className="app" inert={start !== "closed"}>
+        <TitleBar name={name} unsaved={unsaved} canUndo={canUndo} canRedo={canRedo} onSave={() => void execute("save")} onUndo={undo} onRedo={redo} />
+        <Ribbon
+          actions={actions}
+          onFile={() => editor.commit() && setStart("open")}
+          onExport={() => void execute("export")}
+          canExport={problems.length === 0}
+          onEdit={editClipboard}
+          onFind={() => editor.commit() && setFindBar("find")}
+          onReplace={() => editor.commit() && setFindBar("replace")}
+          isPainting={painter !== null}
+          onPainter={() => editor.commit() && setPainter(painter ? null : { looks: actions.copyLooks(), from: selection })}
+          onAddSheet={addSheet}
+          onLeave={focusGrid}
+          view={view}
+          onView={(change) => setView({ ...view, ...change })}
+          onZoom={changeZoom}
         />
-      </FormulaBar>
-      {notice?.kind === "error" && (
-        <div className="message-bar" role="alert">
-          <span>{notice.text}</span>
-          <button type="button" className="plain" onClick={() => setNotice(null)}>
-            Fechar
-          </button>
-        </div>
-      )}
-      <main>
-        {view.find && (
-          <FindBar
-            onFind={actions.find}
+        <FormulaBar
+          address={oneCell ? formatAddress(active) : describeArea(area)}
+          editing={editing !== null}
+          onGoTo={actions.goTo}
+          onCancel={() => {
+            editor.cancel();
+            focusGrid();
+          }}
+          onConfirm={() => editor.commit() && focusGrid()}
+          onInsertFunction={() => {
+            if (editor.latest.current) return;
+            startTyping("cell")("=", 1);
+            editor.placeCaret(1);
+          }}
+          onLeave={focusGrid}
+        >
+          <EditorInput
+            {...inputProps}
+            field="bar"
+            inputRef={barInput}
+            className="formula-input"
+            aria-label="Barra de fórmulas"
+            idleText={actions.editTextAt(active)}
+            onStart={startTyping("bar")}
+            onFocus={(event) => {
+              const at = event.currentTarget.selectionStart ?? 0;
+              if (editor.latest.current) editor.setField("bar");
+              else {
+                const text = actions.editTextAt(active);
+                setPeeked(null);
+                editor.start(text, text, "edit", "bar");
+              }
+              editor.moveCaret(at);
+            }}
+          />
+        </FormulaBar>
+        {notice?.kind === "error" && (
+          <div className="message-bar" role="alert">
+            <span>{notice.text}</span>
+            <button type="button" className="plain" onClick={() => setNotice(null)}>
+              Fechar
+            </button>
+          </div>
+        )}
+        <main className={painter ? "painting" : undefined}>
+          {findBar !== "closed" && (
+            <FindBar
+              replaces={findBar === "replace"}
+              onReplaces={(replaces) => setFindBar(replaces ? "replace" : "find")}
+              onFind={actions.find}
+              onReplace={actions.replace}
+              onReplaceAll={actions.replaceAll}
+              onClose={() => {
+                setFindBar("closed");
+                focusGrid();
+              }}
+            />
+          )}
+          <Grid
+            key={shownIndex}
+            sheet={shown}
+            cells={shownCells}
+            metrics={metrics}
+            gridlines={view.gridlines}
+            selection={shownSelection}
+            onSelect={(next) => {
+              tabStart.current = null;
+              select(next);
+            }}
+            onPoint={(pointed, begin) => {
+              pointedAt.current = { row: pointed.top, col: pointed.left };
+              return editor.point(pointed, begin, isPeeking ? printSheetPrefix(shown.name) : "");
+            }}
+            onLeaveCell={() => {
+              const done = editor.commit();
+              if (done) focusGrid();
+              // Concluir volta para a aba da fórmula, e o clique foi em outra.
+              return done && !isPeeking;
+            }}
+            onEdit={() => editor.latest.current || startEditing()}
+            // Estas ações valem para a aba da fórmula, e não para a que está sendo consultada.
+            onFill={isPeeking ? ignore : actions.fill}
+            onFillDown={isPeeking ? ignore : actions.fillDown}
+            onResizeColumns={isPeeking ? ignore : actions.resizeColumns}
+            onResizeRows={isPeeking ? ignore : actions.resizeRows}
+            onContextMenu={isPeeking ? ignore : setMenu}
+            onZoom={(direction) => changeZoom(zoom + direction * ZOOM.step)}
+            copied={copied?.sheet === shownIndex ? copied.area : null}
+            references={references}
+            problemCells={problemCells}
+            scrollerRef={scroller}
+            editor={({ style, cellWidth }) => {
+              if (isPeeking) return null;
+              const measure = (text: string) => measureText(text, `${fontSize}px ${fontFamily}`);
+              const wraps = activeCell?.style?.wrap === true && !editing?.text.startsWith("=");
+              const lines = !editing ? [""] : wraps ? wrapLines(editing.text, cellWidth - 8, measure) : editing.text.split("\n");
+              const needed = wraps ? 0 : Math.max(...lines.map(measure)) + 14;
+              // O campo cresce para baixo, mas o texto começa onde a célula o mostra.
+              const lineHeight = Math.min(Math.round(fontSize * 1.32), Number(style.height) - 4);
+              const height = Math.max(Number(style.height), lines.length * lineHeight + 4);
+              const free = height - 4 - lines.length * lineHeight;
+              const vertical = activeCell ? verticalAlignOf(activeCell) : "bottom";
+              return (
+                <EditorInput
+                  {...inputProps}
+                  field="cell"
+                  inputRef={cellInput}
+                  className={editing ? "cell-input editing" : "cell-input"}
+                  aria-label={`Célula ${formatAddress(active)}`}
+                  idleText=""
+                  onStart={startTyping("cell")}
+                  onFocus={() => editor.setField("cell")}
+                  onCopy={(event) => {
+                    if (editing) return;
+                    event.preventDefault();
+                    const text = actions.copy(false);
+                    if (text !== null) event.clipboardData.setData("text/plain", text);
+                  }}
+                  onCut={(event) => {
+                    if (editing) return;
+                    event.preventDefault();
+                    const text = actions.copy(true);
+                    if (text !== null) event.clipboardData.setData("text/plain", text);
+                  }}
+                  onPaste={(event) => {
+                    // Em edição, o texto entra no ponto do cursor, como em qualquer campo.
+                    if (editing) return;
+                    event.preventDefault();
+                    actions.paste(event.clipboardData.getData("text/plain"));
+                  }}
+                  wrap={wraps ? "soft" : "off"}
+                  style={{
+                    ...style,
+                    width: Math.max(needed, cellWidth + 1),
+                    height,
+                    fontSize,
+                    fontFamily,
+                    lineHeight: `${lineHeight}px`,
+                    paddingTop: { top: 0, middle: Math.floor(free / 2), bottom: free }[vertical],
+                    whiteSpace: wraps ? "pre-wrap" : "pre",
+                  }}
+                />
+              );
+            }}
+          />
+          {view.panel && (
+            <Inspector
+              spec={spec}
+              sheetIndex={sheetIndex}
+              sheet={current}
+              target={target}
+              cell={active}
+              problems={problems}
+              run={run}
+              runAndFollow={(command, _block, mergeKey) => run(command, mergeKey)}
+              onSelectCell={(position) => select(selectCell(position))}
+              onClose={() => setView({ ...view, panel: false })}
+            />
+          )}
+        </main>
+        {view.problems && problems.length > 0 && (
+          <ProblemPanel
+            problems={problems}
+            truncated={preview.truncated}
+            sheetNames={sheetNames}
+            onSelect={goToProblem}
+            onClose={() => setView({ ...view, problems: false })}
+          />
+        )}
+        {imported && imported.losses.length > 0 && (
+          <ImportPanel report={imported} sheetNames={sheetNames} onSelect={goToProblem} onClose={() => setImported(null)} />
+        )}
+        <SheetTabs
+          names={sheetNames}
+          selected={shownIndex}
+          problemSheets={new Set(problems.map(({ location }) => location.sheet))}
+          onSelect={selectSheet}
+          onAdd={addSheet}
+          onRename={(index, newName) => editor.commit() && run({ type: "renameSheet", sheet: index, name: newName })}
+          onDuplicate={(index) => changeSheets({ type: "duplicateSheet", sheet: index }, index + 1)}
+          onMove={(index, to) => changeSheets({ type: "moveSheet", sheet: index, to }, to)}
+          onRemove={(index) => changeSheets({ type: "removeSheet", sheet: index }, index - 1)}
+          onLeave={focusGrid}
+        />
+        <StatusBar
+          mode={!editing ? (painter ? "Selecione onde aplicar a aparência" : copied ? "Escolha o destino e cole" : "Pronto") : editing.pointed ? "Aponte" : editing.mode === "enter" ? "Digite" : "Edite"}
+          notice={notice?.kind === "info" ? notice.text : null}
+          cells={selectedCells}
+          problems={problems.length}
+          onShowProblems={() => setView({ ...view, problems: !view.problems })}
+          zoom={zoom}
+          onZoom={changeZoom}
+          onLeave={focusGrid}
+        />
+        {editing && (editing.text.startsWith("=") || editing.error) && (
+          <FormulaHelp
+            text={editing.text}
+            caret={editor.caret}
+            error={editing.error}
+            suggestions={names}
+            highlighted={highlighted % Math.max(names.length, 1)}
+            onPick={(picked) => editor.insertFunction(picked, suggestions!.start)}
+            anchor={editing.field === "cell" ? getCellInput : getBarInput}
+          />
+        )}
+        {menu && (
+          <ContextMenu
+            anchor={menu}
+            actions={actions}
+            whole={isWholeRows(area) ? "row" : isWholeColumns(area) ? "col" : null}
+            onEdit={editClipboard}
+            onProperties={() => setView({ ...view, panel: true })}
             onClose={() => {
-              setView({ ...view, find: false });
+              setMenu(null);
               focusGrid();
             }}
           />
         )}
-        <Grid
-          key={shownIndex}
-          sheet={shown}
-          cells={shownCells}
-          metrics={metrics}
-          gridlines={view.gridlines}
-          selection={shownSelection}
-          onSelect={(next) => {
-            tabStart.current = null;
-            select(next);
+      </div>
+      {start !== "closed" && (
+        <StartScreen
+          hasDocument={start === "open"}
+          canExport={problems.length === 0}
+          notice={notice}
+          onCommand={(command) => {
+            // Quem salva ou exporta quer continuar na planilha, e é nela que o resultado aparece.
+            if (command !== "open" && command !== "close") setStart("closed");
+            void execute(command);
           }}
-          onPoint={(pointed, begin) => {
-            pointedAt.current = { row: pointed.top, col: pointed.left };
-            return editor.point(pointed, begin, isPeeking ? printSheetPrefix(shown.name) : "");
-          }}
-          onLeaveCell={() => {
-            const done = editor.commit();
-            if (done) focusGrid();
-            // Concluir volta para a aba da fórmula, e o clique foi em outra.
-            return done && !isPeeking;
-          }}
-          onEdit={() => editor.latest.current || startEditing()}
-          // Estas ações valem para a aba da fórmula, e não para a que está sendo consultada.
-          onFill={isPeeking ? ignore : actions.fill}
-          onFillDown={isPeeking ? ignore : actions.fillDown}
-          onResizeColumns={isPeeking ? ignore : actions.resizeColumns}
-          onResizeRows={isPeeking ? ignore : actions.resizeRows}
-          onContextMenu={isPeeking ? ignore : setMenu}
-          onZoom={(direction) => changeZoom(zoom + direction * ZOOM.step)}
-          copied={copied?.sheet === shownIndex ? copied.area : null}
-          references={references}
-          problemCells={problemCells}
-          scrollerRef={scroller}
-          editor={({ style, cellWidth }) => {
-            if (isPeeking) return null;
-            const measure = (text: string) => measureText(text, `${fontSize}px ${CELL_FONT}`);
-            const wraps = activeCell?.style?.wrap === true && !editing?.text.startsWith("=");
-            const lines = !editing ? [""] : wraps ? wrapLines(editing.text, cellWidth - 8, measure) : editing.text.split("\n");
-            const needed = wraps ? 0 : Math.max(...lines.map(measure)) + 14;
-            // O campo cresce para baixo, mas o texto começa onde a célula o mostra, embaixo.
-            const lineHeight = Math.min(Math.round(fontSize * 1.32), Number(style.height) - 4);
-            const height = Math.max(Number(style.height), lines.length * lineHeight + 4);
-            return (
-              <EditorInput
-                {...inputProps}
-                field="cell"
-                inputRef={cellInput}
-                className={editing ? "cell-input editing" : "cell-input"}
-                aria-label={`Célula ${formatAddress(active)}`}
-                idleText=""
-                onStart={startTyping("cell")}
-                onFocus={() => editor.setField("cell")}
-                onCopy={(event) => {
-                  if (editing) return;
-                  event.preventDefault();
-                  const text = actions.copy(false);
-                  if (text !== null) event.clipboardData.setData("text/plain", text);
-                }}
-                onCut={(event) => {
-                  if (editing) return;
-                  event.preventDefault();
-                  const text = actions.copy(true);
-                  if (text !== null) event.clipboardData.setData("text/plain", text);
-                }}
-                onPaste={(event) => {
-                  // Em edição, o texto entra no ponto do cursor, como em qualquer campo.
-                  if (editing) return;
-                  event.preventDefault();
-                  actions.paste(event.clipboardData.getData("text/plain"));
-                }}
-                wrap={wraps ? "soft" : "off"}
-                style={{
-                  ...style,
-                  width: Math.max(needed, cellWidth + 1),
-                  height,
-                  fontSize,
-                  lineHeight: `${lineHeight}px`,
-                  paddingTop: height - 4 - lines.length * lineHeight,
-                  whiteSpace: wraps ? "pre-wrap" : "pre",
-                }}
-              />
-            );
-          }}
-        />
-        {view.panel && (
-          <Inspector
-            spec={spec}
-            sheetIndex={sheetIndex}
-            sheet={current}
-            target={target}
-            cell={active}
-            problems={problems}
-            run={run}
-            runAndFollow={(command, _block, mergeKey) => run(command, mergeKey)}
-            onSelectCell={(position) => select(selectCell(position))}
-            onClose={() => setView({ ...view, panel: false })}
-          />
-        )}
-      </main>
-      {view.problems && problems.length > 0 && (
-        <ProblemPanel
-          problems={problems}
-          truncated={preview.truncated}
-          sheetNames={sheetNames}
-          onSelect={goToProblem}
-          onClose={() => setView({ ...view, problems: false })}
+          onTemplate={(template) => void execute({ template })}
+          onRecent={(recent) => void execute({ recent })}
+          onClose={() => setStart("closed")}
         />
       )}
-      {imported && imported.losses.length > 0 && (
-        <ImportPanel report={imported} sheetNames={sheetNames} onSelect={goToProblem} onClose={() => setImported(null)} />
-      )}
-      <SheetTabs
-        names={sheetNames}
-        selected={shownIndex}
-        problemSheets={new Set(problems.map(({ location }) => location.sheet))}
-        onSelect={selectSheet}
-        onAdd={addSheet}
-        onRename={(index, newName) => editor.commit() && run({ type: "renameSheet", sheet: index, name: newName })}
-        onDuplicate={(index) => changeSheets({ type: "duplicateSheet", sheet: index }, index + 1)}
-        onMove={(index, to) => changeSheets({ type: "moveSheet", sheet: index, to }, to)}
-        onRemove={(index) => changeSheets({ type: "removeSheet", sheet: index }, index - 1)}
-        onLeave={focusGrid}
-      />
-      <StatusBar
-        mode={!editing ? (copied ? "Escolha o destino e cole" : "Pronto") : editing.pointed ? "Aponte" : editing.mode === "enter" ? "Digite" : "Edite"}
-        notice={notice?.kind === "info" ? notice.text : null}
-        cells={selectedCells}
-        problems={problems.length}
-        onShowProblems={() => setView({ ...view, problems: !view.problems })}
-        zoom={zoom}
-        onZoom={changeZoom}
-        onLeave={focusGrid}
-      />
-      {editing && (editing.text.startsWith("=") || editing.error) && (
-        <FormulaHelp
-          text={editing.text}
-          caret={editor.caret}
-          error={editing.error}
-          suggestions={names}
-          highlighted={highlighted % Math.max(names.length, 1)}
-          onPick={(picked) => editor.insertFunction(picked, suggestions!.start)}
-          anchor={editing.field === "cell" ? getCellInput : getBarInput}
-        />
-      )}
-      {menu && (
-        <ContextMenu
-          anchor={menu}
-          actions={actions}
-          whole={isWholeRows(area) ? "row" : isWholeColumns(area) ? "col" : null}
-          onEdit={editClipboard}
-          onProperties={() => setView({ ...view, panel: true })}
-          onClose={() => {
-            setMenu(null);
-            focusGrid();
-          }}
-        />
-      )}
-    </div>
+    </>
   );
 
   function getCellInput() {

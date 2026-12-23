@@ -52,7 +52,8 @@ describe("ida e volta", () => {
       B2: { value: 3, format: { type: "currency", currency: "USD", decimals: 2 } },
       B3: { value: "00123" },
       C9: { style: { borders: ["left", "top"] } },
-      D1: { value: "um texto que quebra", style: { wrap: true, align: "center" } },
+      D1: { value: "um texto que quebra", style: { wrap: true, align: "center", verticalAlign: "middle" } },
+      G1: { value: "outra letra", style: { font: "Times New Roman", strike: true, verticalAlign: "top" } },
     };
     const input: WorkbookInput = { version: 1, sheets: [{ name: "Teste & Cia", blocks: [], cells, columnWidths: { A: 30, B: 12.5 }, rowHeights: { 1: 45.5 }, merges: ["D1:F2", "A10:A12"], frozen: { rows: 1, cols: 2 } }] };
     const compiled = compileWorkbook(input);

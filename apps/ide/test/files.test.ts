@@ -9,7 +9,8 @@ let folder: string;
 beforeEach(async () => {
   folder = await mkdtemp(join(tmpdir(), "xlsx-copilot-"));
 });
-afterEach(() => rm(folder, { recursive: true }));
+// O antivírus do Windows pode segurar um arquivo recém-gravado por um instante.
+afterEach(() => rm(folder, { recursive: true, maxRetries: 5 }));
 
 it("salva e abre sem perder nada nem deixar sobras", async () => {
   const path = join(folder, "Vendas 2026.json");

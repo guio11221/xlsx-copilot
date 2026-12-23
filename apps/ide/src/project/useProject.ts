@@ -15,6 +15,9 @@ export interface Notice {
   text: string;
 }
 
+/** Um comando do menu, ou um começo escolhido na tela inicial. */
+export type ProjectAction = MenuCommand | { recent: string } | { template: WorkbookSpec };
+
 /** Nome mostrado enquanto o projeto não foi salvo. */
 const UNTITLED = "Sem título";
 
@@ -74,7 +77,7 @@ export function useProject({ spec, onLoad, onUndo, onRedo, onNotice: setNotice, 
   }, []);
 
   const execute = useCallback(
-    async (command: MenuCommand) => {
+    async (action: ProjectAction) => {
       // Um segundo Ctrl+S com a janela de salvar aberta não deve abrir outra.
       if (busy.current) return;
       busy.current = true;
@@ -106,17 +109,18 @@ export function useProject({ spec, onLoad, onUndo, onRedo, onNotice: setNotice, 
         setSaved(next);
       };
 
+      const command = typeof action === "string" ? action : "recent" in action ? "open" : "new";
       try {
         switch (command) {
           case "new":
             if (!(await canLeave())) break;
             await window.desktop.startNewProject();
-            load(INITIAL_DOCUMENT);
+            load(typeof action === "object" && "template" in action ? action.template : INITIAL_DOCUMENT);
             setName(UNTITLED);
             break;
           case "open": {
             if (!(await canLeave())) break;
-            const result = await window.desktop.openProject();
+            const result = await (typeof action === "object" && "recent" in action ? window.desktop.openRecent(action.recent) : window.desktop.openProject());
             if (result.status === "opened") {
               load(result.spec);
               setName(result.name);

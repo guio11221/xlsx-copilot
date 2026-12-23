@@ -1,7 +1,6 @@
 import {
   EXCEL,
   FUNCTIONS,
-  isError,
   isSameSheet,
   parseAddress,
   type Area,
@@ -14,23 +13,25 @@ import {
   type WorkbookSpec,
 } from "@xlsx-copilot/core";
 import { fromPortuguese as fromPortugueseFormula, toPortuguese } from "@xlsx-copilot/core";
-import { EMPTY_CLIP, pickFormat, tileClip, toClip, type ClipCell } from "./document/clip.ts";
+import { EMPTY_CLIP, pickFormat, tileClip, toClip, type ClipCell, type Look } from "./document/clip.ts";
 import type { Command } from "./document/commands.ts";
 import { fillCells } from "./document/fill.ts";
 import { toEditText, toFreeEditText } from "./document/input.ts";
 import { intersects } from "./document/areas.ts";
 import { mergesInside, moveArea, tileMerges } from "./document/merges.ts";
+import { looksLikeHeader, sortOrder, splitDuplicates } from "./document/rows.ts";
+import { matches, replaceIn, type SearchQuery } from "./document/search.ts";
 import type { Axis } from "./document/sheet-editor.ts";
 import type { StyleChange } from "./document/style.ts";
 import { parseTsv, toTsv } from "./document/tsv.ts";
 import { inferFormat } from "./editing/infer-format.ts";
-import { formatArea } from "./editing/references.ts";
+import { checkFormula, formatArea } from "./editing/references.ts";
 import type { CellEditor } from "./editing/useCellEditor.ts";
 import type { SheetCells } from "./grid/cells.ts";
 import { displayValue } from "./grid/display.ts";
 import { measureText } from "./grid/measure.ts";
 import { pixelsToWidth, widthToPixels } from "./grid/metrics.ts";
-import { fontOf, linesOf } from "./grid/text.ts";
+import { fontOf, isBold, linesOf } from "./grid/text.ts";
 import { currentRegion, isOneCell, isSingle, isWholeColumns, isWholeRows, selectArea, selectCell, type Selection } from "./grid/selection.ts";
 import { findTarget } from "./grid/target.ts";
 
@@ -64,6 +65,8 @@ interface Context {
 
 /** Copiar mais do que isto travaria a tela. */
 const MAX_COPIED_CELLS = 500_000;
+/** Acima disto, o pincel leva só a aparência da célula ativa. */
+const MAX_PAINTED_CELLS = 10_000;
 let mergeCount = 0;
 
 /**
@@ -303,6 +306,21 @@ export function createSheetActions(context: Context) {
     return formatCells({ ...(current ? pickFormat(current) : { type: "number" }), decimals: Math.min(Math.max(decimals + delta, 0), 10) } as NumericFormat);
   };
 
+  /** A aparência da seleção, para o pincel. */
+  const copyLooks = (): Look[][] => {
+    const part = usedPart(area);
+    const [rows, cols] = sizeOf(part);
+    const source = oneCell || rows * cols > MAX_PAINTED_CELLS ? { top: active.row, bottom: active.row, left: active.col, right: active.col } : part;
+    return clipOf(source).map((line) => line.map(({ cell: { style, format } }) => ({ ...(style && { style }), ...(format && { format }) })));
+  };
+  const paintLooks = (looks: Look[][]): void => {
+    // Um clique em uma célula pinta uma área do tamanho da copiada.
+    const target = oneCell && !cells.mergeAt(active)
+      ? { top: active.row, left: active.col, bottom: Math.min(active.row + looks.length - 1, EXCEL.maxRows), right: Math.min(active.col + looks[0]!.length - 1, EXCEL.maxColumns) }
+      : area;
+    if (act({ type: "paintLooks", sheet, area: target, looks })) onSelect(selectArea(target));
+  };
+
   const resizeColumns = (cols: number[], width: number | null): void => {
     if (width !== null) return void act({ type: "setColumnWidths", sheet, cols, width });
     // Largura automática: o maior conteúdo de cada coluna.
@@ -366,9 +384,67 @@ export function createSheetActions(context: Context) {
   const sortTable = (descending: boolean): void => {
     if (!table || (target?.kind !== "data" && target?.kind !== "header")) return;
     const col = table.area.left + target.column;
-    const valueOf = (row: number) => cells.at({ row: table.area.top + 1 + row, col })?.value ?? null;
-    const order = table.spec.rows.map((_, index) => index).sort((a, b) => compareValues(valueOf(a), valueOf(b), descending));
-    act({ type: "reorderTableRows", sheet, block: table.block, order });
+    act({ type: "reorderTableRows", sheet, block: table.block, order: sortOrder(valuesOf(tableData(table)), col - table.area.left, descending) });
+  };
+
+  /**
+   * As linhas de dados em volta da seleção, sem os títulos. Com uma só coluna
+   * selecionada, vale a região toda: mexer só nela separaria cada valor do resto
+   * da linha dele. `null` se não der para trocar as linhas de lugar.
+   */
+  const dataRows = (): Area | null => {
+    const part = area.left === area.right ? currentRegion(active, cells.isFilled) : usedPart(area);
+    if (preview.blocks.some(({ areas }) => areas.some((other) => intersects(other, part)))) {
+      onError("A seleção mistura uma tabela com outras células. Selecione uma célula da tabela, ou só as de fora dela.");
+      return null;
+    }
+    if (cells.merges.some((merge) => intersects(merge, part))) {
+      onError("Há células mescladas nestas linhas. Desfaça a mesclagem primeiro.");
+      return null;
+    }
+    if (part.top === part.bottom) return part;
+    const [first, second] = valuesOf({ ...part, bottom: part.top + 1 }) as [CompiledCell["value"][], CompiledCell["value"][]];
+    const allBold = (row: number) => colsOf(part).every((col) => !cells.isFilled({ row, col }) || isBold(cells.at({ row, col })!));
+    return looksLikeHeader(first, second, allBold(part.top), allBold(part.top + 1)) ? { ...part, top: part.top + 1 } : part;
+  };
+  const valuesOf = (part: Area) => rowsOf(part).map((row) => colsOf(part).map((col) => cells.at({ row, col })?.value ?? null));
+  const tableData = (owner: { area: Area }): Area => ({ ...owner.area, top: owner.area.top + 1 });
+  /** Copia linhas inteiras para uma nova ordem, com as fórmulas acompanhando. */
+  const rowsInOrder = (part: Area, order: readonly number[]): ClipCell[][] => {
+    const clip = clipOf(part);
+    const width = part.right - part.left + 1;
+    return order.map((from, to) => {
+      const source = { ...part, top: part.top + from, bottom: part.top + from };
+      return tileClip([clip[from]!], source, { row: part.top + to, col: part.left }, 1, width)[0]!;
+    });
+  };
+
+  const sort = (descending: boolean): void => {
+    if (table) return sortTable(descending);
+    if (!ready()) return;
+    const part = dataRows();
+    if (!part) return;
+    const order = sortOrder(valuesOf(part), active.col - part.left, descending);
+    if (run({ type: "writeClip", sheet, at: { row: part.top, col: part.left }, cells: rowsInOrder(part, order) })) onSelect({ active: { row: part.top, col: active.col }, head: { row: part.bottom, col: part.right }, area: part });
+  };
+
+  const removeDuplicates = (): void => {
+    if (!ready()) return;
+    const part = table ? tableData(table) : dataRows();
+    if (!part) return;
+    const { unique, repeated } = splitDuplicates(valuesOf(part));
+    if (repeated.length === 0) return onInfo("Não há linhas repetidas.");
+    let done: boolean;
+    if (table) {
+      // As repetidas vão para o fim, e saem de uma vez.
+      const mergeKey = `repetidas-${++mergeCount}`;
+      const ref = { sheet, block: table.block };
+      done = run({ type: "reorderTableRows", ...ref, order: [...unique, ...repeated] }, mergeKey) && run({ type: "deleteTableRows", ...ref, row: unique.length, count: repeated.length }, mergeKey);
+    } else {
+      const empty = repeated.map(() => colsOf(part).map(() => EMPTY_CLIP));
+      done = run({ type: "writeClip", sheet, at: { row: part.top, col: part.left }, cells: [...rowsInOrder(part, unique), ...empty] });
+    }
+    if (done) onInfo(`${repeated.length === 1 ? "1 linha repetida removida" : `${repeated.length} linhas repetidas removidas`}. Ctrl+Z desfaz.`);
   };
   /** Linhas da tabela cobertas pela seleção. */
   const tableRows = (owner: { area: Area; spec: TableBlock }) => {
@@ -407,9 +483,17 @@ export function createSheetActions(context: Context) {
     onSelect(selectArea({ top: Math.min(from.row, to.row), left: Math.min(from.col, to.col), bottom: Math.max(from.row, to.row), right: Math.max(from.col, to.col) }));
     return true;
   };
-  const find = (text: string, direction: 1 | -1): { index: number; total: number } => {
-    const wanted = text.toLowerCase();
-    const found = cells.within({ top: 1, left: 1, bottom: EXCEL.maxRows, right: EXCEL.maxColumns }).filter((cell) => shown(cell).toLowerCase().includes(wanted));
+  /** Células com o texto. Para substituir, vale o que se edita, e não o resultado de uma fórmula. */
+  const search = (query: SearchQuery, onlyEditable: boolean): CompiledCell[] =>
+    cells
+      .within({ top: 1, left: 1, bottom: EXCEL.maxRows, right: EXCEL.maxColumns })
+      .filter((cell) => (onlyEditable ? matches(replaceableText(cell), query) : matches(shown(cell), query)));
+  /** O valor de um total é calculado, então não há o que substituir nele. */
+  const replaceableText = (cell: CompiledCell): string => {
+    const found = targetAt(cell);
+    return found?.kind === "summary" && found.part !== "label" ? "" : editTextAt(cell);
+  };
+  const goToNext = (found: readonly CompiledCell[], direction: 1 | -1): { index: number; total: number } => {
     if (found.length === 0) return { index: 0, total: 0 };
     const after = (cell: Position) => cell.row > active.row || (cell.row === active.row && cell.col > active.col);
     const before = (cell: Position) => cell.row < active.row || (cell.row === active.row && cell.col < active.col);
@@ -417,6 +501,31 @@ export function createSheetActions(context: Context) {
     const index = next >= 0 ? next : direction === 1 ? 0 : found.length - 1;
     onSelect(selectCell(found[index]!));
     return { index: index + 1, total: found.length };
+  };
+  const find = (query: SearchQuery, direction: 1 | -1, onlyEditable: boolean) => goToNext(search(query, onlyEditable), direction);
+
+  /** Grava as trocas em um passo só. Se alguma fórmula ficasse errada, nada muda. */
+  const replaceCells = (found: readonly CompiledCell[], query: SearchQuery, replacement: string): boolean => {
+    const names = spec.sheets.map(({ name }) => name);
+    const entries = found.map((cell) => ({ at: { row: cell.row, col: cell.col }, text: replaceIn(replaceableText(cell), query, replacement) }));
+    const broken = entries.find(({ text }) => checkFormula(text, names).error);
+    if (broken) {
+      onError(`A fórmula de ${formatArea(selectCell(broken.at).area)} ficaria com erro. Nada foi substituído.`);
+      return false;
+    }
+    return act({ type: "replaceTexts", sheet, entries });
+  };
+  const replace = (query: SearchQuery, replacement: string): { index: number; total: number } => {
+    const found = search(query, true);
+    const current = found.find((cell) => cell.row === active.row && cell.col === active.col);
+    if (!current || !replaceCells([current], query, replacement)) return goToNext(found, 1);
+    const stillMatches = matches(replaceIn(replaceableText(current), query, replacement), query);
+    return goToNext(stillMatches ? found : found.filter((cell) => cell !== current), 1);
+  };
+  const replaceAll = (query: SearchQuery, replacement: string): void => {
+    const found = search(query, true);
+    if (found.length === 0) return onInfo("Nenhuma célula com este texto.");
+    if (replaceCells(found, query, replacement)) onInfo(`${found.length === 1 ? "1 célula alterada" : `${found.length.toLocaleString("pt-BR")} células alteradas`}. Ctrl+Z desfaz.`);
   };
 
   return {
@@ -456,10 +565,15 @@ export function createSheetActions(context: Context) {
     deleteLines,
     createTable,
     convertToRange,
-    sortTable,
+    sort,
+    removeDuplicates,
     onTable,
     goTo,
     find,
+    replace,
+    replaceAll,
+    copyLooks,
+    paintLooks,
     selectRegion: () => {
       const region = currentRegion(active, cells.isFilled);
       const already = formatArea(region) === formatArea(area);
@@ -485,11 +599,3 @@ function fromTyped(text: string): string {
 const sizeOf = ({ top, left, bottom, right }: Area): [number, number] => [bottom - top + 1, right - left + 1];
 const rowsOf = ({ top, bottom }: Area) => Array.from({ length: bottom - top + 1 }, (_, index) => top + index);
 const colsOf = ({ left, right }: Area) => Array.from({ length: right - left + 1 }, (_, index) => left + index);
-
-/** Ordem do Excel: números, textos, lógicos e erros. As vazias ficam sempre no fim. */
-function compareValues(a: CompiledCell["value"], b: CompiledCell["value"], descending: boolean): number {
-  if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1;
-  const rank = (value: NonNullable<CompiledCell["value"]>) => (typeof value === "number" ? 0 : typeof value === "string" ? 1 : isError(value) ? 3 : 2);
-  const order = rank(a) - rank(b) || (typeof a === "string" ? a.localeCompare(b as string, "pt-BR", { sensitivity: "base" }) : Number(a) - Number(b) || 0);
-  return descending ? -order : order;
-}

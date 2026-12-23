@@ -1,10 +1,13 @@
-import type { CompiledCell } from "@xlsx-copilot/core";
+import type { CellStyle, CompiledCell } from "@xlsx-copilot/core";
 import { measureText } from "./measure.ts";
 import { wrapLines } from "./wrap.ts";
 
-export const CELL_FONT = 'Calibri, Carlito, "Segoe UI", sans-serif';
+const FALLBACK_FONTS = 'Calibri, Carlito, "Segoe UI", sans-serif';
+/** A letra escolhida ou, se ela não existir no computador, a padrão. */
+export const fontFamilyOf = (style: CellStyle | undefined): string => (style?.font ? `"${style.font}", ${FALLBACK_FONTS}` : FALLBACK_FONTS);
 /** Espaço entre o texto e cada lado da célula. */
 export const PADDING = 3;
+export const DEFAULT_FONT = "Calibri";
 export const DEFAULT_FONT_SIZE = 11;
 
 // Os tamanhos repetem os do arquivo, em packages/writer/src/styles.ts.
@@ -19,9 +22,12 @@ export function fontSizeOf({ role, style }: Look): number {
 export const isBold = ({ role, style }: Look): boolean => style?.bold ?? (role === "title" || role === "header" || role === "summary");
 export const isItalic = ({ role, style }: Look): boolean => style?.italic ?? role === "note";
 
+/** O título de uma tabela fica no meio da linha, como no arquivo gerado. */
+export const verticalAlignOf = ({ role, style }: Look): NonNullable<CellStyle["verticalAlign"]> => style?.verticalAlign ?? (role === "header" ? "middle" : "bottom");
+
 /** A letra da célula, na forma que o navegador usa para medir. */
 export function fontOf(cell: Look, zoom = 1): string {
-  return `${isItalic(cell) ? "italic " : ""}${isBold(cell) ? "bold " : ""}${fontSizeOf(cell) * (4 / 3) * zoom}px ${CELL_FONT}`;
+  return `${isItalic(cell) ? "italic " : ""}${isBold(cell) ? "bold " : ""}${fontSizeOf(cell) * (4 / 3) * zoom}px ${fontFamilyOf(cell.style)}`;
 }
 
 /** Altura de uma linha de texto em pixels, com zoom de 100%. */

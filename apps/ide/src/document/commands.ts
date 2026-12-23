@@ -16,7 +16,7 @@ import {
   type WorkbookSpec,
 } from "@xlsx-copilot/core";
 import { deleteBlock, tableIdOf, withPosition, type BlockPosition } from "./blocks.ts";
-import type { ClipCell } from "./clip.ts";
+import type { ClipCell, Look } from "./clip.ts";
 import { EditError } from "./edit-error.ts";
 import { SheetEditor, type Axis } from "./sheet-editor.ts";
 import type { StyleChange } from "./style.ts";
@@ -51,6 +51,10 @@ type GridCommand =
    * acompanham. `merges` são as áreas mescladas do trecho, a partir do canto dele.
    */
   | { type: "writeClip"; sheet: number; at: Position; cells: ClipCell[][]; merges?: Area[]; movedFrom?: { sheet: number; area: Area } }
+  /** Troca o conteúdo de células soltas, em um passo só. */
+  | { type: "replaceTexts"; sheet: number; entries: { at: Position; text: string }[] }
+  /** Aplica a aparência copiada pelo pincel, repetindo-a até encher a área. */
+  | { type: "paintLooks"; sheet: number; area: Area; looks: Look[][] }
   | { type: "clearContents"; sheet: number; area: Area }
   | { type: "clearStyles"; sheet: number; area: Area }
   | { type: "styleCells"; sheet: number; area: Area; change: StyleChange }
@@ -136,6 +140,8 @@ export function applyCommand(spec: WorkbookSpec, command: Command): WorkbookSpec
       });
     }
     case "writeTexts":
+    case "replaceTexts":
+    case "paintLooks":
     case "clearContents":
     case "clearStyles":
     case "styleCells":
@@ -215,6 +221,10 @@ function editGrid(editor: SheetEditor, command: Exclude<GridCommand, { type: "wr
   switch (command.type) {
     case "writeTexts":
       return editor.writeTexts(command.at, command.texts);
+    case "replaceTexts":
+      return editor.replaceTexts(command.entries);
+    case "paintLooks":
+      return editor.paintLooks(command.area, command.looks);
     case "clearContents":
       return editor.clearContents(command.area);
     case "clearStyles":

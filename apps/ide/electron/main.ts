@@ -4,6 +4,8 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, session, type FileFilter } f
 import { CHANNELS, type OpenResult, type SaveResult } from "../shared/desktop-api.ts";
 import { FileError, isExcelFile, projectName, readExcelFile, readProject, writeProject, writeSafely } from "./files.ts";
 import { createMenu } from "./menu.ts";
+import { RecentFiles } from "./recent.ts";
+import { openWithSplash } from "./splash.ts";
 
 /**
  * Processo principal: cria a janela e é o único que acessa o disco. Toda a
@@ -24,6 +26,8 @@ const devUrl = app.isPackaged ? undefined : process.env.IDE_DEV_URL;
 
 /** Precisa combinar com `.title-bar`, em `src/styles.css`. */
 const TITLE_BAR = { color: "#e9eeeb", height: 36 };
+
+const recent = new RecentFiles(join(app.getPath("userData"), "recentes.json"));
 
 let window: BrowserWindow;
 let projectPath: string | null = null;
@@ -56,8 +60,6 @@ function createWindow(): void {
     },
   });
   updateTitle();
-  // Mostrar só depois de pronta evita uma janela em branco ao abrir.
-  window.once("ready-to-show", () => window.show());
   // O título é nosso, e não o da página.
   window.on("page-title-updated", (event) => event.preventDefault());
   window.on("close", (event) => {
@@ -76,6 +78,8 @@ function createWindow(): void {
   window.webContents.on("will-navigate", (event) => event.preventDefault());
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
 
+  // Mostrar só depois de pronta evita uma janela em branco ao abrir.
+  openWithSplash(window, devUrl);
   if (devUrl) void window.loadURL(devUrl);
   else void window.loadFile(join(import.meta.dirname, "renderer", "index.html"));
 }
@@ -101,10 +105,8 @@ async function trySave(save: () => Promise<SaveResult>): Promise<SaveResult> {
   }
 }
 
-ipcMain.handle(CHANNELS.open, async (): Promise<OpenResult> => {
-  const { filePaths } = await dialog.showOpenDialog(window, { title: "Abrir", filters: OPENABLE_FILES, properties: ["openFile"] });
-  const path = filePaths[0];
-  if (!path) return { status: "canceled" };
+/** Lê um arquivo escolhido pelo usuário, na janela do sistema ou na lista de recentes. */
+async function openPath(path: string): Promise<OpenResult> {
   try {
     if (isExcelFile(path)) {
       const bytes = await readExcelFile(path);
@@ -117,12 +119,26 @@ ipcMain.handle(CHANNELS.open, async (): Promise<OpenResult> => {
     importedPath = null;
     unsaved = false;
     updateTitle();
+    await recent.add(path);
     return { status: "opened", name: currentName(), spec };
   } catch (error) {
     if (!(error instanceof FileError)) throw error;
     return { status: "failed", message: error.message };
   }
+}
+
+ipcMain.handle(CHANNELS.open, async (): Promise<OpenResult> => {
+  const { filePaths } = await dialog.showOpenDialog(window, { title: "Abrir", filters: OPENABLE_FILES, properties: ["openFile"] });
+  return filePaths[0] ? openPath(filePaths[0]) : { status: "canceled" };
 });
+
+ipcMain.handle(CHANNELS.listRecent, () => recent.list());
+ipcMain.handle(CHANNELS.openRecent, async (_event, id: string): Promise<OpenResult> => {
+  const path = await recent.pathOf(id);
+  return path ? openPath(path) : { status: "failed", message: "Este arquivo não está mais na lista." };
+});
+ipcMain.handle(CHANNELS.pinRecent, (_event, id: string, pinned: boolean) => recent.pin(id, pinned === true));
+ipcMain.handle(CHANNELS.removeRecent, (_event, id: string) => recent.remove(id));
 
 ipcMain.handle(CHANNELS.save, (_event, spec: WorkbookSpec, { as }: { as: boolean }) =>
   trySave(async () => {
@@ -131,16 +147,19 @@ ipcMain.handle(CHANNELS.save, (_event, spec: WorkbookSpec, { as }: { as: boolean
     await writeProject(path, spec);
     projectPath = path;
     updateTitle();
+    await recent.add(path);
     return { status: "saved", name: currentName() };
   }),
 );
 
-ipcMain.handle(CHANNELS.finishImport, () => {
+ipcMain.handle(CHANNELS.finishImport, async () => {
   importedPath = pendingImport;
   pendingImport = null;
   projectPath = null;
   unsaved = false;
   updateTitle();
+  // Só agora: uma planilha que não pôde ser lida não deve entrar na lista.
+  if (importedPath) await recent.add(importedPath);
 });
 
 ipcMain.handle(CHANNELS.startNew, () => {

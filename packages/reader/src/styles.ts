@@ -6,12 +6,17 @@ import { isTrue, readXml, type Attributes } from "./xml.ts";
 export interface ReadStyle {
   style?: CellStyle;
   number: ReadFormat;
-  /** Tem outra letra, riscado ou bordas coloridas, que não guardamos. */
+  /** Tem bordas grossas ou coloridas, que não guardamos. */
   isSimplified: boolean;
 }
 
 const DEFAULT_FONT_SIZE = 11;
+const DEFAULT_FONT = "Calibri";
+/** O mesmo que o formato do documento aceita. Um nome estranho fica de fora. */
+const FONT_NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,30}$/u;
 const HORIZONTAL: Record<string, CellStyle["align"]> = { left: "left", center: "center", centerContinuous: "center", right: "right" };
+// Embaixo é o padrão do Excel, e por isso não precisa ser guardado.
+const VERTICAL: Record<string, CellStyle["verticalAlign"]> = { top: "top", center: "middle" };
 const SIDES = ["top", "right", "bottom", "left"] as const;
 
 /** Lê `styles.xml`. A posição na lista é o número que as células citam. */
@@ -21,7 +26,6 @@ export function readStyles(source: string | null, theme: readonly string[]): Rea
   const fonts: CellStyle[] = [];
   const fills: (string | undefined)[] = [];
   const borders: NonNullable<CellStyle["borders"]>[] = [];
-  const simplifiedFonts = new Set<number>();
   const simplifiedBorders = new Set<number>();
   const styles: ReadStyle[] = [];
   // As mesmas marcas aparecem em outras partes do arquivo, como na formatação condicional.
@@ -37,7 +41,6 @@ export function readStyles(source: string | null, theme: readonly string[]): Rea
       } else if (section === "fonts") {
         if (name === "font") fonts.push({});
         else readFont(fonts.at(-1)!, name, attributes(), theme);
-        if ((name === "name" && attributes().val !== "Calibri") || name === "strike") simplifiedFonts.add(fonts.length - 1);
       } else if (section === "fills") {
         if (name === "fill") {
           fills.push(undefined);
@@ -58,12 +61,14 @@ export function readStyles(source: string | null, theme: readonly string[]): Rea
         const fill = fills[Number(fillId)];
         const sides = borders[Number(borderId)] ?? [];
         const style: CellStyle = { ...fonts[Number(fontId)], ...(fill && { fill }), ...(sides.length > 0 && { borders: sides }) };
-        styles.push({ ...(Object.keys(style).length > 0 && { style }), number: readNumberFormat(Number(numFmtId), formats), isSimplified: simplifiedFonts.has(Number(fontId)) || simplifiedBorders.has(Number(borderId)) });
+        styles.push({ ...(Object.keys(style).length > 0 && { style }), number: readNumberFormat(Number(numFmtId), formats), isSimplified: simplifiedBorders.has(Number(borderId)) });
       } else if (section === "cellXfs" && name === "alignment") {
-        const { horizontal = "", wrapText } = attributes();
+        const { horizontal = "", vertical = "", wrapText } = attributes();
         const current = styles.at(-1);
         const align = HORIZONTAL[horizontal];
         if (current && align) current.style = { ...current.style, align };
+        const verticalAlign = VERTICAL[vertical];
+        if (current && verticalAlign) current.style = { ...current.style, verticalAlign };
         if (current && isTrue(wrapText)) current.style = { ...current.style, wrap: true };
       }
     },
@@ -80,6 +85,8 @@ function readFont(font: CellStyle, name: string, attributes: Attributes, theme: 
   const isOn = val === undefined || isTrue(val);
   if (name === "b" && isOn) font.bold = true;
   if (name === "i" && isOn) font.italic = true;
+  if (name === "strike" && isOn) font.strike = true;
+  if (name === "name" && val !== undefined && val !== DEFAULT_FONT && FONT_NAME.test(val)) font.font = val;
   if (name === "u" && val !== "none") font.underline = true;
   if (name === "sz") {
     const size = Math.min(Math.max(Number(val), 6), 96);

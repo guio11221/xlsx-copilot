@@ -41,6 +41,5 @@ congelado. Perder isso ao abrir um arquivo o deixava irreconhecível.
 
 ## Limites conhecidos
 
-- O texto fica sempre embaixo na célula; não há alinhamento vertical.
 - Ao abrir um arquivo, a altura automática pode diferir em alguns pixels da do
   Excel, porque cada programa mede o texto de um jeito.

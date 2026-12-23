@@ -19,7 +19,7 @@ reescrever a grade e o motor.
 ## Regras
 
 - **A tela nunca informa caminhos.** Quem escolhe o arquivo é o usuário, na
-  janela do sistema. Uma falha na tela não alcança outros arquivos.
+  janela do sistema ou entre os recentes, que a tela só conhece por um número. Uma falha na tela não alcança outros arquivos.
 - **O projeto é o próprio WorkbookSpec em JSON**, o mesmo que a API vai receber.
 - **A gravação é feita ao lado e depois trocada**, para uma queda de energia não
   corromper o projeto.

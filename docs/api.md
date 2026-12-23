@@ -68,6 +68,11 @@ A aba também aceita:
 | `frozen` | `{ "rows": 1, "cols": 0 }` | Mantém as primeiras linhas e colunas paradas ao rolar |
 | `rowHeights` | `{ "1": 30 }` | Altura das linhas, em pontos. Sem ela, acompanha o conteúdo |
 
+O campo `style` de uma célula ou coluna aceita `bold`, `italic`, `underline`,
+`strike`, `font`, `fontSize`, `color`, `fill`, `align` (`left`, `center`,
+`right`), `verticalAlign` (`top`, `middle`, `bottom`), `wrap` e `borders`. A
+letra de `font` precisa existir no computador de quem abrir o arquivo.
+
 Para quebrar um texto em várias linhas, use `"style": { "wrap": true }`. Tabelas
 não podem ter células mescladas. As células de uma área mesclada contam no
 limite de células do documento.

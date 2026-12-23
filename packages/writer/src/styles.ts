@@ -52,11 +52,14 @@ function applyChosenStyle(target: Partial<Style>, style: CellStyle): void {
     ...(style.bold !== undefined && { bold: style.bold }),
     ...(style.italic !== undefined && { italic: style.italic }),
     ...(style.underline !== undefined && { underline: style.underline }),
+    ...(style.strike !== undefined && { strike: style.strike }),
+    ...(style.font !== undefined && { name: style.font }),
     ...(style.fontSize !== undefined && { size: style.fontSize }),
     ...(style.color !== undefined && { color: { argb: toArgb(style.color) } }),
   };
   if (style.fill !== undefined) target.fill = { type: "pattern", pattern: "solid", fgColor: { argb: toArgb(style.fill) } };
   if (style.wrap !== undefined) target.alignment = { ...target.alignment, wrapText: style.wrap };
+  if (style.verticalAlign !== undefined) target.alignment = { ...target.alignment, vertical: style.verticalAlign };
   if (style.align !== undefined) target.alignment = { ...target.alignment, horizontal: style.align };
   if (style.borders !== undefined) target.border = Object.fromEntries(style.borders.map((side) => [side, chosenBorder]));
 }

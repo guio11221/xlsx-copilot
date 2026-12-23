@@ -27,8 +27,6 @@ export function ContextMenu({ anchor, actions, whole, onEdit, onProperties, onCl
   ];
   const table: MenuItem[] = actions.table
     ? [
-        { label: "Classificar em ordem crescente", icon: <TextSortAscending20Regular />, onSelect: () => actions.sortTable(false) },
-        { label: "Classificar em ordem decrescente", icon: <TextSortDescending20Regular />, onSelect: () => actions.sortTable(true) },
         { label: "Propriedades da coluna", icon: <PanelRight20Regular />, onSelect: onProperties },
       ]
     : [{ label: "Transformar em tabela", icon: <TableAdd20Regular />, shortcut: "Ctrl+T", onSelect: actions.createTable }];
@@ -45,6 +43,8 @@ export function ContextMenu({ anchor, actions, whole, onEdit, onProperties, onCl
         ...(whole === "row" ? [] : columns),
         { label: "Limpar conteúdo", icon: <Delete20Regular />, shortcut: "Delete", onSelect: actions.clearContents },
         "separator",
+        { label: "Classificar em ordem crescente", icon: <TextSortAscending20Regular />, onSelect: () => actions.sort(false) },
+        { label: "Classificar em ordem decrescente", icon: <TextSortDescending20Regular />, onSelect: () => actions.sort(true) },
         ...table,
       ]}
     />

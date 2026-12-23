@@ -7,6 +7,10 @@ import { CHANNELS, type DesktopApi, type MenuCommand } from "../shared/desktop-a
  */
 const api: DesktopApi = {
   openProject: () => ipcRenderer.invoke(CHANNELS.open),
+  listRecent: () => ipcRenderer.invoke(CHANNELS.listRecent),
+  openRecent: (id) => ipcRenderer.invoke(CHANNELS.openRecent, id),
+  pinRecent: (id, pinned) => ipcRenderer.invoke(CHANNELS.pinRecent, id, pinned),
+  removeRecent: (id) => ipcRenderer.invoke(CHANNELS.removeRecent, id),
   finishImport: () => ipcRenderer.invoke(CHANNELS.finishImport),
   saveProject: (spec, options) => ipcRenderer.invoke(CHANNELS.save, spec, options),
   startNewProject: () => ipcRenderer.invoke(CHANNELS.startNew),

@@ -42,7 +42,7 @@ const MESSAGES = {
   comment: () => "Os comentários não foram trazidos.",
   numberFormat: (count: number) => `${cells(count)} com um formato de número ou de data que não existe aqui ${count === 1 ? "usa" : "usam"} o mais parecido.`,
   richText: (count: number) => `${cells(count)} com formatação em só parte do texto ${count === 1 ? "ficou" : "ficaram"} com o texto simples.`,
-  appearance: (count: number) => `${cells(count)} com outra letra, riscado ou bordas coloridas ${count === 1 ? "usa" : "usam"} letra Calibri e bordas pretas finas.`,
+  appearance: (count: number) => `${cells(count)} com bordas grossas ou coloridas ${count === 1 ? "usa" : "usam"} bordas pretas finas.`,
 } as const satisfies Record<string, (count: number, details: string) => string>;
 
 export type LossCode = keyof typeof MESSAGES;

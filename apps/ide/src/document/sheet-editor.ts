@@ -27,7 +27,7 @@ import {
 import { findTarget } from "../grid/target.ts";
 import { contains, covers, intersects } from "./areas.ts";
 import { deleteBlock, tableIdOf } from "./blocks.ts";
-import { pickFormat, type ClipCell } from "./clip.ts";
+import { pickFormat, type ClipCell, type Look } from "./clip.ts";
 import { EditError } from "./edit-error.ts";
 import { parseFreeInput, parseInput } from "./input.ts";
 import { keyFromHeader } from "./keys.ts";
@@ -115,6 +115,10 @@ export class SheetEditor {
     this.#forEach(start, texts, (position, text) => this.#writeText(position, text, single));
   }
 
+  replaceTexts(entries: readonly { at: Position; text: string }[]): void {
+    for (const { at, text } of entries) this.#writeText(at, text, false);
+  }
+
   /**
    * Grava células copiadas. Com `merges`, as áreas mescladas do trecho copiado,
    * contadas a partir do canto dele, tomam o lugar das que havia no destino.
@@ -198,6 +202,18 @@ export class SheetEditor {
       const inColumn = wholeColumns.some((part) => contains(part, position));
       if (inColumn && !cell?.style) return;
       this.#setCell(position, withStyle(cell ?? {}, mergeStyle(cell?.style, change)));
+    });
+  }
+
+  /** Troca toda a aparência pela copiada. O formato de número de uma tabela é da coluna, e por isso fica como está. */
+  paintLooks(area: Area, looks: readonly (readonly Look[])[]): void {
+    const limited = this.#limit(area);
+    this.#forEachPosition(limited, (position) => {
+      if (this.#isCovered(position)) return;
+      const line = looks[(position.row - limited.top) % looks.length]!;
+      const { style, format = null } = line[(position.col - limited.left) % line.length]!;
+      const cell = this.#cells[formatAddress(position)] ?? {};
+      this.#setCell(position, withStyle(this.#find(position) ? cell : withFormat(cell, format), style));
     });
   }
 

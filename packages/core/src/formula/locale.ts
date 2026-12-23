@@ -49,7 +49,9 @@ export function toFileFormula(formula: string): string {
   });
 }
 
-/** O inverso de `toFileFormula`, para ler um arquivo. */
+/** O inverso de `toFileFormula`, para ler um arquivo. O LibreOffice grava `TRUE` como uma função, `TRUE()`. */
 export function fromFileFormula(formula: string): string {
-  return formula.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'|(?<![\p{L}\d_.])(?:_xlfn\.|_xlws\.)+/giu, (part) => (part.startsWith("_") ? "" : part));
+  return formula.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'|(?<![\p{L}\d_.])(?:_xlfn\.|_xlws\.)+|(?<![\p{L}\d_.])(?:TRUE|FALSE)\(\)/giu, (part) =>
+    part.startsWith("_") ? "" : /^[TF]/i.test(part) ? part.slice(0, -2) : part,
+  );
 }

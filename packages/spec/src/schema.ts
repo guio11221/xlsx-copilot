@@ -36,9 +36,13 @@ const style = z.strictObject({
   bold: z.boolean().optional(),
   italic: z.boolean().optional(),
   underline: z.boolean().optional(),
+  strike: z.boolean().optional(),
+  /** Nome da letra, como `Arial`. O arquivo só guarda o nome: ela precisa existir no computador de quem abrir. */
+  font: z.string().regex(/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,30}$/u, "Use o nome de uma letra, como Arial.").optional(),
   color: hexColor.optional(),
   fill: hexColor.optional(),
   align: z.enum(["left", "center", "right"]).optional(),
+  verticalAlign: z.enum(["top", "middle", "bottom"]).optional(),
   /** Quebra o texto em várias linhas dentro da célula. */
   wrap: z.boolean().optional(),
   fontSize: z.number().min(6).max(96).optional(),

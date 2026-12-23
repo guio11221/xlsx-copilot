@@ -9,6 +9,9 @@ export interface ClipCell {
   text: string;
 }
 
+/** Só a aparência de uma célula, que o pincel leva para outras. */
+export type Look = Pick<FreeCell, "style" | "format">;
+
 export const EMPTY_CLIP: ClipCell = { cell: {}, text: "" };
 
 /** Copia uma célula calculada, seja ela livre ou parte de um bloco. */
