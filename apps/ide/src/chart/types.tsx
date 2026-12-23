@@ -1,16 +1,16 @@
 import type { ChartType } from "@xlsx-copilot/core";
-import { DataArea20Regular, DataBarHorizontal20Regular, DataBarVertical20Regular, DataLine20Regular, DataPie20Regular, DataScatter20Regular, DataSunburst20Regular } from "@fluentui/react-icons";
 import type { ReactNode } from "react";
+import { Icon } from "../icons/Icon.tsx";
 
 /** Nomes e ícones dos tipos de gráfico, na ordem em que aparecem nos menus. */
 export const CHART_TYPES: Record<ChartType, { label: string; icon: ReactNode }> = {
-  column: { label: "Colunas", icon: <DataBarVertical20Regular /> },
-  bar: { label: "Barras", icon: <DataBarHorizontal20Regular /> },
-  line: { label: "Linhas", icon: <DataLine20Regular /> },
-  area: { label: "Área", icon: <DataArea20Regular /> },
-  pie: { label: "Pizza", icon: <DataPie20Regular /> },
-  doughnut: { label: "Rosca", icon: <DataSunburst20Regular /> },
-  scatter: { label: "Dispersão", icon: <DataScatter20Regular /> },
+  column: { label: "Colunas", icon: <Icon name="columnChart" /> },
+  bar: { label: "Barras", icon: <Icon name="barChart" /> },
+  line: { label: "Linhas", icon: <Icon name="lineChart" /> },
+  area: { label: "Área", icon: <Icon name="areaChart" /> },
+  pie: { label: "Pizza", icon: <Icon name="pieChart" /> },
+  doughnut: { label: "Rosca", icon: <Icon name="doughnutChart" /> },
+  scatter: { label: "Dispersão", icon: <Icon name="scatterChart" /> },
 };
 
 export const CHART_TYPE_LIST = Object.keys(CHART_TYPES) as ChartType[];

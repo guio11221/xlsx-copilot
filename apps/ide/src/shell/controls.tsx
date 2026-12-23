@@ -1,5 +1,5 @@
-import { ChevronDown12Regular } from "@fluentui/react-icons";
 import { useCallback, useState, type MouseEvent, type ReactNode } from "react";
+import { Icon } from "../icons/Icon.tsx";
 import { Menu, Popover, type Anchor, type MenuItem } from "./Menu.tsx";
 
 interface ToolButtonProps {
@@ -32,7 +32,7 @@ export function ToolButton({ label, shortcut, icon, text, size = "small", presse
     >
       {icon}
       {text && <span>{text}</span>}
-      {drop && <ChevronDown12Regular className="chevron" />}
+      {drop && <Icon name="chevronDownSmall" className="chevron" />}
     </button>
   );
 }

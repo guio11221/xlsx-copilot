@@ -1,9 +1,6 @@
-import {
-  ArrowExportUp20Regular, ArrowLeft20Regular, Dismiss16Regular, DocumentTable20Regular, FolderOpen20Regular, Home20Regular, Pin16Filled, Pin16Regular, Save20Regular,
-  SaveEdit20Regular, Search16Regular, Table20Regular,
-} from "@fluentui/react-icons";
 import type { WorkbookSpec } from "@xlsx-copilot/core";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Icon } from "../icons/Icon.tsx";
 import type { MenuCommand, RecentFile } from "../../shared/desktop-api.ts";
 import type { Notice } from "../project/useProject.ts";
 import { createTemplates, type Template } from "./templates.ts";
@@ -44,17 +41,17 @@ export function StartScreen({ hasDocument, canExport, notice, onCommand, onTempl
     >
       <nav className="start-rail" aria-label="Arquivo">
         <button type="button" className="back" aria-label="Voltar à planilha" title="Voltar à planilha (Esc)" onClick={onClose}>
-          <ArrowLeft20Regular />
+          <Icon name="back" />
         </button>
-        <RailButton icon={<Home20Regular />} label="Início" current onClick={() => content.current?.scrollTo({ top: 0 })} />
-        <RailButton icon={<FolderOpen20Regular />} label="Abrir" shortcut="Ctrl+O" onClick={() => onCommand("open")} />
+        <RailButton icon={<Icon name="home" />} label="Início" current onClick={() => content.current?.scrollTo({ top: 0 })} />
+        <RailButton icon={<Icon name="open" />} label="Abrir" shortcut="Ctrl+O" onClick={() => onCommand("open")} />
         {hasDocument && (
           <>
             <hr />
-            <RailButton icon={<Save20Regular />} label="Salvar" shortcut="Ctrl+S" onClick={() => onCommand("save")} />
-            <RailButton icon={<SaveEdit20Regular />} label="Salvar como" shortcut="Ctrl+Shift+S" onClick={() => onCommand("saveAs")} />
+            <RailButton icon={<Icon name="save" />} label="Salvar" shortcut="Ctrl+S" onClick={() => onCommand("save")} />
+            <RailButton icon={<Icon name="saveAs" />} label="Salvar como" shortcut="Ctrl+Shift+S" onClick={() => onCommand("saveAs")} />
             <RailButton
-              icon={<ArrowExportUp20Regular />}
+              icon={<Icon name="exportFile" />}
               label="Exportar .xlsx"
               shortcut={canExport ? "Ctrl+E" : "corrija os problemas primeiro"}
               disabled={!canExport}
@@ -136,7 +133,7 @@ function RecentList({ onOpen, onBrowse }: { onOpen: (id: string) => void; onBrow
         <h2 id="start-recent">Recentes</h2>
         {files && files.length > 0 && (
           <label className="recent-search">
-            <Search16Regular />
+            <Icon name="searchSmall" />
             <input type="search" aria-label="Pesquisar nos recentes" placeholder="Pesquisar" value={search} onChange={(event) => setSearch(event.target.value)} />
           </label>
         )}
@@ -154,7 +151,7 @@ function RecentList({ onOpen, onBrowse }: { onOpen: (id: string) => void; onBrow
         {found.map(({ id, name, fileName, folder, kind, usedAt, pinned }) => (
           <li key={id}>
             <button type="button" className="recent-file" title={`${folder}\\${fileName}`} onClick={() => onOpen(id)}>
-              <span className={`file-icon ${kind}`}>{kind === "xlsx" ? <Table20Regular /> : <DocumentTable20Regular />}</span>
+              <span className={`file-icon ${kind}`}>{kind === "xlsx" ? <Icon name="table" /> : <Icon name="projectFile" />}</span>
               <span className="recent-name">
                 {name}
                 <small>{folder}</small>
@@ -170,7 +167,7 @@ function RecentList({ onOpen, onBrowse }: { onOpen: (id: string) => void; onBrow
               title={pinned ? "Desafixar" : "Fixar no topo"}
               onClick={() => void window.desktop.pinRecent(id, !pinned).then(reload)}
             >
-              {pinned ? <Pin16Filled /> : <Pin16Regular />}
+              {pinned ? <Icon name="pinned" /> : <Icon name="pin" />}
             </button>
             <button
               type="button"
@@ -179,7 +176,7 @@ function RecentList({ onOpen, onBrowse }: { onOpen: (id: string) => void; onBrow
               title="Tirar da lista (o arquivo não é apagado)"
               onClick={() => void window.desktop.removeRecent(id).then(reload)}
             >
-              <Dismiss16Regular />
+              <Icon name="close" />
             </button>
           </li>
         ))}

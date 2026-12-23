@@ -1,8 +1,8 @@
 import { formatAddress, type Position, type PreviewSheet, type WorkbookSpec } from "@xlsx-copilot/core";
+import { Icon } from "../icons/Icon.tsx";
 import type { Target } from "../grid/target.ts";
 import type { Command } from "../document/commands.ts";
 import type { LocatedProblem } from "../problems/ProblemPanel.tsx";
-import { Dismiss16Regular } from "@fluentui/react-icons";
 import { ChartFields } from "../chart/ChartFields.tsx";
 import type { ChartActions } from "../chart/chart-actions.ts";
 import { PositionFields } from "./PositionFields.tsx";
@@ -39,7 +39,7 @@ export function Inspector(props: InspectorProps) {
       <header>
         <h2>{chart ? "Gráfico" : "Propriedades"}</h2>
         <button type="button" className="icon-button" aria-label="Fechar painel" onClick={onClose}>
-          <Dismiss16Regular />
+          <Icon name="close" />
         </button>
       </header>
       {chart ? (

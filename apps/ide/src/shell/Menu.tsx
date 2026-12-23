@@ -1,5 +1,5 @@
-import { Checkmark16Regular } from "@fluentui/react-icons";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Icon } from "../icons/Icon.tsx";
 
 export type MenuItem =
   | "separator"
@@ -104,7 +104,7 @@ export function Menu({ items, anchor, onClose }: { items: readonly MenuItem[]; a
                 item.onSelect();
               }}
             >
-              <span className="menu-icon">{item.checked ? <Checkmark16Regular /> : item.icon}</span>
+              <span className="menu-icon">{item.checked ? <Icon name="check" /> : item.icon}</span>
               <span>{item.label}</span>
               {item.shortcut && <kbd>{item.shortcut}</kbd>}
             </button>

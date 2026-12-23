@@ -1,6 +1,6 @@
-import { Add16Regular, Subtract16Regular, Warning16Regular } from "@fluentui/react-icons";
 import type { CompiledCell } from "@xlsx-copilot/core";
 import { useMemo } from "react";
+import { Icon } from "../icons/Icon.tsx";
 import { displayValue } from "../grid/display.ts";
 
 export const ZOOM = { min: 0.5, max: 2, step: 0.1 };
@@ -26,7 +26,7 @@ export function StatusBar({ mode, notice, cells, problems, onShowProblems, zoom,
       <span role="status">{notice ?? mode}</span>
       {problems > 0 && (
         <button type="button" className="problem-count" onClick={onShowProblems}>
-          <Warning16Regular />
+          <Icon name="warning" />
           {problems === 1 ? "1 problema" : `${problems} problemas`}
         </button>
       )}
@@ -39,11 +39,11 @@ export function StatusBar({ mode, notice, cells, problems, onShowProblems, zoom,
       </dl>
       <div className="zoom">
         <button type="button" className="icon-button" aria-label="Diminuir zoom" onClick={() => onZoom(zoom - ZOOM.step)}>
-          <Subtract16Regular />
+          <Icon name="subtract" />
         </button>
         <input type="range" aria-label="Zoom" min={ZOOM.min} max={ZOOM.max} step={ZOOM.step} value={zoom} onChange={(event) => onZoom(Number(event.target.value))} />
         <button type="button" className="icon-button" aria-label="Aumentar zoom" onClick={() => onZoom(zoom + ZOOM.step)}>
-          <Add16Regular />
+          <Icon name="add" />
         </button>
         <button type="button" className="zoom-value" title="Voltar a 100%" onClick={() => onZoom(1)}>
           {Math.round(zoom * 100)}%

@@ -1,5 +1,5 @@
-import { ArrowDown16Regular, ArrowUp16Regular, ChevronDown16Regular, ChevronRight16Regular, Dismiss16Regular, TextCaseTitle16Regular } from "@fluentui/react-icons";
 import { useState, type KeyboardEvent } from "react";
+import { Icon } from "../icons/Icon.tsx";
 import type { SearchQuery } from "../document/search.ts";
 
 /** Qual resultado está selecionado, de quantos. */
@@ -44,7 +44,7 @@ export function FindBar({ replaces, onReplaces, onFind, onReplace, onReplaceAll,
         title={replaces ? "Esconder substituir" : "Mostrar substituir (Ctrl+H)"}
         onClick={() => onReplaces(!replaces)}
       >
-        {replaces ? <ChevronDown16Regular /> : <ChevronRight16Regular />}
+        {replaces ? <Icon name="chevronDown" /> : <Icon name="chevronRight" />}
       </button>
       <div>
         <div className="find-row">
@@ -57,20 +57,20 @@ export function FindBar({ replaces, onReplaces, onFind, onReplace, onReplaceAll,
             onKeyDown={onKeyDown((event) => find(event.shiftKey ? -1 : 1))}
           />
           <button type="button" className="icon-button" aria-pressed={query.matchCase} aria-label="Diferenciar maiúsculas" title="Diferenciar maiúsculas" onClick={() => change({ matchCase: !query.matchCase })}>
-            <TextCaseTitle16Regular />
+            <Icon name="matchCase" />
           </button>
           <button type="button" className="icon-button" aria-pressed={query.wholeCell} aria-label="Célula inteira" title="Só células com exatamente este texto" onClick={() => change({ wholeCell: !query.wholeCell })}>
             [ab]
           </button>
           <span role="status">{result && (result.total === 0 ? "Nenhum resultado" : `${result.index} de ${result.total}`)}</span>
           <button type="button" className="icon-button" aria-label="Anterior" title="Anterior (Shift+Enter)" onClick={() => find(-1)}>
-            <ArrowUp16Regular />
+            <Icon name="arrowUp" />
           </button>
           <button type="button" className="icon-button" aria-label="Próximo" title="Próximo (Enter)" onClick={() => find(1)}>
-            <ArrowDown16Regular />
+            <Icon name="arrowDown" />
           </button>
           <button type="button" className="icon-button" aria-label="Fechar" onClick={onClose}>
-            <Dismiss16Regular />
+            <Icon name="close" />
           </button>
         </div>
         {replaces && (

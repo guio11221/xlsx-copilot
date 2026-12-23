@@ -37,6 +37,20 @@ button:disabled { color: var(--ink-disabled); }
 .icon-button { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; background: none; }
 .plain { border: 0; background: none; }
 
+/* Ícones. O que cada classe quer dizer está em icons/drawings.tsx. */
+.icon { --icon-mark: var(--accent); --icon-tint: #cfe6d9; --icon-remove: var(--danger); display: block; flex: none; }
+.icon * { fill: none; stroke: currentColor; }
+.icon .bold { stroke-width: 1.5; }
+.icon .mark { stroke: var(--icon-mark); }
+.icon .soft { fill: var(--icon-tint); stroke: var(--icon-mark); }
+.icon .tint { fill: var(--icon-tint); stroke: none; }
+.icon .solid { fill: var(--icon-mark); stroke: none; }
+.icon .ink { fill: currentColor; stroke: none; }
+.icon .remove { stroke: var(--icon-remove); }
+.icon .faint { opacity: 0.55; stroke-dasharray: 1 1; }
+/* A opacidade apaga também as cores; por isso a tinta volta a ser a normal. */
+button:disabled .icon { color: var(--ink); opacity: 0.4; }
+
 .app { display: flex; flex-direction: column; height: 100dvh; background: var(--panel); }
 .app > * { flex: none; }
 
@@ -68,7 +82,6 @@ button:disabled { color: var(--ink-disabled); }
 
 .tool { display: inline-flex; align-items: center; gap: 5px; height: 26px; min-width: 26px; padding: 0 3px; border-color: transparent; background: none; white-space: nowrap; }
 .tool > span:not(.color-icon) { padding-right: 3px; }
-.tool:disabled svg { opacity: 0.4; }
 .tool[aria-pressed="true"] { background: var(--pressed); border-color: #a9c0b4; }
 .tool.large { flex-direction: column; justify-content: center; gap: 2px; width: 54px; height: 62px; }
 .tool.large > span { padding: 0; }
@@ -323,6 +336,8 @@ h2 { font-size: 13px; font-weight: 600; }
 .start-rail button:active:enabled { background: #0d3220; }
 .start-rail button:disabled { color: #7fa891; }
 .start-rail [aria-current="true"] { background: #1c5339; box-shadow: inset 3px 0 #6fdc9b; font-weight: 600; }
+.start-rail .icon { --icon-mark: #6fdc9b; --icon-tint: #2c6b4b; }
+.start-rail button:disabled .icon { color: #fff; }
 .start-rail .back { width: 52px; margin-bottom: 14px; }
 .start-rail .last { margin-top: auto; }
 .start-rail hr { width: calc(100% - 32px); margin: 8px 16px; border: 0; border-top: 1px solid #35664d; }

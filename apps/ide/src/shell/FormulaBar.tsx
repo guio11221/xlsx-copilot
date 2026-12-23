@@ -1,5 +1,5 @@
-import { Checkmark16Regular, Dismiss16Regular, MathFormula16Regular } from "@fluentui/react-icons";
 import { useState, type ReactNode } from "react";
+import { Icon } from "../icons/Icon.tsx";
 
 interface FormulaBarProps {
   /** Endereço da seleção, mostrado na caixa de nome. */
@@ -37,13 +37,13 @@ export function FormulaBar({ address, editing, onGoTo, onCancel, onConfirm, onIn
       />
       <div className="formula-actions">
         <button type="button" className="icon-button" aria-label="Cancelar" title="Cancelar (Esc)" disabled={!editing} onPointerDown={keepFocus} onClick={onCancel}>
-          <Dismiss16Regular />
+          <Icon name="close" />
         </button>
         <button type="button" className="icon-button" aria-label="Confirmar" title="Confirmar (Enter)" disabled={!editing} onPointerDown={keepFocus} onClick={onConfirm}>
-          <Checkmark16Regular />
+          <Icon name="check" />
         </button>
         <button type="button" className="icon-button" aria-label="Inserir função" title="Inserir função" onPointerDown={keepFocus} onClick={onInsertFunction}>
-          <MathFormula16Regular />
+          <Icon name="formula" />
         </button>
       </div>
       {children}

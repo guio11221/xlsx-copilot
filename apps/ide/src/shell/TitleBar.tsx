@@ -1,4 +1,4 @@
-import { ArrowRedo20Regular, ArrowUndo20Regular, Save20Regular } from "@fluentui/react-icons";
+import { Icon } from "../icons/Icon.tsx";
 import { ToolButton } from "./controls.tsx";
 
 interface TitleBarProps {
@@ -16,9 +16,9 @@ export function TitleBar({ name, unsaved, canUndo, canRedo, onSave, onUndo, onRe
   return (
     <header className="title-bar">
       <div className="quick-access" role="toolbar" aria-label="Acesso rápido">
-        <ToolButton label="Salvar" shortcut="Ctrl+S" icon={<Save20Regular />} onClick={onSave} />
-        <ToolButton label="Desfazer" shortcut="Ctrl+Z" icon={<ArrowUndo20Regular />} disabled={!canUndo} onClick={onUndo} />
-        <ToolButton label="Refazer" shortcut="Ctrl+Y" icon={<ArrowRedo20Regular />} disabled={!canRedo} onClick={onRedo} />
+        <ToolButton label="Salvar" shortcut="Ctrl+S" icon={<Icon name="save" />} onClick={onSave} />
+        <ToolButton label="Desfazer" shortcut="Ctrl+Z" icon={<Icon name="undo" />} disabled={!canUndo} onClick={onUndo} />
+        <ToolButton label="Refazer" shortcut="Ctrl+Y" icon={<Icon name="redo" />} disabled={!canRedo} onClick={onRedo} />
       </div>
       <p className="document-name">
         {name}

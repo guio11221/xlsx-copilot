@@ -1,17 +1,6 @@
-import {
-  AlignBottom20Regular, AlignCenterVertical20Regular, AlignTop20Regular, ArrowSwap20Regular, PaintBrush20Regular, TableMultiple20Regular,
-  Autosum20Regular, BorderAll20Regular, BorderBottom20Regular, BorderNone20Regular, BorderOutside20Regular, ClipboardPaste32Regular, Copy20Regular, Cut20Regular, DecimalArrowLeft20Regular,
-  DecimalArrowRight20Regular, Eraser20Regular, FontDecrease20Regular,
-  FontIncrease20Regular, Grid20Regular, MathFormula32Regular, Money20Regular, PaintBucket20Regular, PanelRight20Regular,
-  Search20Regular, Table32Regular, TableAdd20Regular, TableCellsMerge20Regular, TableCellsSplit20Regular, TableDeleteColumn20Regular, TableFreezeColumn20Regular,
-  TableFreezeColumnAndRow20Regular, TableFreezeRow20Regular,
-  TableDeleteRow20Regular, TableDismiss20Regular, TableInsertColumn20Regular, TableInsertRow20Regular, TextAlignCenter20Regular,
-  TextAlignLeft20Regular, TextAlignRight20Regular, TextBold20Regular, TextColor20Regular, TextItalic20Regular, TextPercent20Regular,
-  TextSortAscending20Regular, TextSortDescending20Regular, TextStrikethrough20Regular, TextUnderline20Regular, TextWrap20Regular, ZoomIn20Regular,
-  DataBarVertical32Regular, Delete20Regular, SquareMultiple20Regular, StackVertical20Regular, TableSwitch20Regular, TagMultiple20Regular, TextNumberListLtr20Regular,
-} from "@fluentui/react-icons";
 import { FUNCTIONS, type NumericFormat } from "@xlsx-copilot/core";
 import { useState, type ReactNode } from "react";
+import { Icon } from "../icons/Icon.tsx";
 import type { ChartActions } from "../chart/chart-actions.ts";
 import { canStack, CHART_TYPE_LIST, CHART_TYPES, hasAxes } from "../chart/types.tsx";
 import { FUNCTION_GROUPS } from "../editing/function-groups.ts";
@@ -155,13 +144,13 @@ function HomeTab({ actions, onEdit, onFind, onReplace, onPainter, isPainting, on
   return (
     <>
       <Group label="Área de Transferência">
-        <ToolButton size="large" label="Colar" shortcut="Ctrl+V" icon={<ClipboardPaste32Regular />} text="Colar" onClick={() => onEdit("paste")} />
+        <ToolButton size="large" label="Colar" shortcut="Ctrl+V" icon={<Icon name="pasteLarge" />} text="Colar" onClick={() => onEdit("paste")} />
         <Rows>
           <Row>
-            <ToolButton label="Recortar" shortcut="Ctrl+X" icon={<Cut20Regular />} onClick={() => onEdit("cut")} />
-            <ToolButton label="Copiar" shortcut="Ctrl+C" icon={<Copy20Regular />} onClick={() => onEdit("copy")} />
+            <ToolButton label="Recortar" shortcut="Ctrl+X" icon={<Icon name="cut" />} onClick={() => onEdit("cut")} />
+            <ToolButton label="Copiar" shortcut="Ctrl+C" icon={<Icon name="copy" />} onClick={() => onEdit("copy")} />
           </Row>
-          <ToolButton label="Pincel: repetir a aparência em outras células" pressed={isPainting} icon={<PaintBrush20Regular />} text="Pincel" onClick={onPainter} />
+          <ToolButton label="Pincel: repetir a aparência em outras células" pressed={isPainting} icon={<Icon name="painter" />} text="Pincel" onClick={onPainter} />
         </Rows>
       </Group>
       <Group label="Fonte">
@@ -194,26 +183,26 @@ function HomeTab({ actions, onEdit, onFind, onReplace, onPainter, isPainting, on
                 <option key={size}>{size}</option>
               ))}
             </select>
-            <ToolButton label="Aumentar fonte" icon={<FontIncrease20Regular />} onClick={() => stepSize(1)} />
-            <ToolButton label="Diminuir fonte" icon={<FontDecrease20Regular />} onClick={() => stepSize(-1)} />
+            <ToolButton label="Aumentar fonte" icon={<Icon name="fontGrow" />} onClick={() => stepSize(1)} />
+            <ToolButton label="Diminuir fonte" icon={<Icon name="fontShrink" />} onClick={() => stepSize(-1)} />
           </Row>
           <Row>
-            <ToolButton label="Negrito" shortcut="Ctrl+B" pressed={isBold} icon={<TextBold20Regular />} onClick={() => actions.styleCells({ bold: !isBold })} />
-            <ToolButton label="Itálico" shortcut="Ctrl+I" pressed={isItalic} icon={<TextItalic20Regular />} onClick={() => actions.styleCells({ italic: !isItalic })} />
-            <ToolButton label="Sublinhado" shortcut="Ctrl+U" pressed={style?.underline === true} icon={<TextUnderline20Regular />} onClick={() => actions.styleCells({ underline: !style?.underline })} />
-            <ToolButton label="Tachado" shortcut="Ctrl+5" pressed={style?.strike === true} icon={<TextStrikethrough20Regular />} onClick={() => actions.styleCells({ strike: style?.strike ? null : true })} />
+            <ToolButton label="Negrito" shortcut="Ctrl+B" pressed={isBold} icon={<Icon name="bold" />} onClick={() => actions.styleCells({ bold: !isBold })} />
+            <ToolButton label="Itálico" shortcut="Ctrl+I" pressed={isItalic} icon={<Icon name="italic" />} onClick={() => actions.styleCells({ italic: !isItalic })} />
+            <ToolButton label="Sublinhado" shortcut="Ctrl+U" pressed={style?.underline === true} icon={<Icon name="underline" />} onClick={() => actions.styleCells({ underline: !style?.underline })} />
+            <ToolButton label="Tachado" shortcut="Ctrl+5" pressed={style?.strike === true} icon={<Icon name="strikethrough" />} onClick={() => actions.styleCells({ strike: style?.strike ? null : true })} />
             <MenuButton
               label="Bordas"
-              icon={<BorderAll20Regular />}
+              icon={<Icon name="borderAll" />}
               onClosed={onLeave}
               items={[
-                { label: "Todas as bordas", icon: <BorderAll20Regular />, onSelect: () => actions.setBorders("all") },
-                { label: "Bordas externas", icon: <BorderOutside20Regular />, onSelect: () => actions.setBorders("outer") },
-                { label: "Borda inferior", icon: <BorderBottom20Regular />, onSelect: () => actions.setBorders("bottom") },
-                { label: "Sem borda", icon: <BorderNone20Regular />, onSelect: () => actions.setBorders("none") },
+                { label: "Todas as bordas", icon: <Icon name="borderAll" />, onSelect: () => actions.setBorders("all") },
+                { label: "Bordas externas", icon: <Icon name="borderOuter" />, onSelect: () => actions.setBorders("outer") },
+                { label: "Borda inferior", icon: <Icon name="borderBottom" />, onSelect: () => actions.setBorders("bottom") },
+                { label: "Sem borda", icon: <Icon name="borderNone" />, onSelect: () => actions.setBorders("none") },
               ]}
             />
-            <PopoverButton label="Cor de preenchimento" icon={<ColorIcon icon={<PaintBucket20Regular />} color={style?.fill} />} onClosed={onLeave}>
+            <PopoverButton label="Cor de preenchimento" icon={<ColorIcon icon={<Icon name="fillColor" />} color={style?.fill} />} onClosed={onLeave}>
               {(close) => (
                 <ColorPicker
                   value={style?.fill}
@@ -225,7 +214,7 @@ function HomeTab({ actions, onEdit, onFind, onReplace, onPainter, isPainting, on
                 />
               )}
             </PopoverButton>
-            <PopoverButton label="Cor da fonte" icon={<ColorIcon icon={<TextColor20Regular />} color={style?.color ?? "#000000"} />} onClosed={onLeave}>
+            <PopoverButton label="Cor da fonte" icon={<ColorIcon icon={<Icon name="fontColor" />} color={style?.color ?? "#000000"} />} onClosed={onLeave}>
               {(close) => (
                 <ColorPicker
                   value={style?.color}
@@ -243,37 +232,37 @@ function HomeTab({ actions, onEdit, onFind, onReplace, onPainter, isPainting, on
       <Group label="Alinhamento">
         <Rows>
           <Row>
-            <ToolButton label="Alinhar em cima" pressed={vertical === "top"} icon={<AlignTop20Regular />} onClick={alignVertical("top")} />
-            <ToolButton label="Alinhar no meio" pressed={vertical === "middle"} icon={<AlignCenterVertical20Regular />} onClick={alignVertical("middle")} />
-            <ToolButton label="Alinhar embaixo" pressed={vertical === "bottom"} icon={<AlignBottom20Regular />} onClick={alignVertical("bottom")} />
+            <ToolButton label="Alinhar em cima" pressed={vertical === "top"} icon={<Icon name="alignTop" />} onClick={alignVertical("top")} />
+            <ToolButton label="Alinhar no meio" pressed={vertical === "middle"} icon={<Icon name="alignMiddle" />} onClick={alignVertical("middle")} />
+            <ToolButton label="Alinhar embaixo" pressed={vertical === "bottom"} icon={<Icon name="alignBottom" />} onClick={alignVertical("bottom")} />
             <ToolButton
               label="Quebrar texto automaticamente"
               text="Quebrar texto"
               pressed={style?.wrap === true}
-              icon={<TextWrap20Regular />}
+              icon={<Icon name="wrapText" />}
               onClick={() => actions.styleCells({ wrap: style?.wrap ? null : true })}
             />
           </Row>
           <Row>
-            <ToolButton label="Alinhar à esquerda" pressed={style?.align === "left"} icon={<TextAlignLeft20Regular />} onClick={align("left")} />
-            <ToolButton label="Centralizar" pressed={style?.align === "center"} icon={<TextAlignCenter20Regular />} onClick={align("center")} />
-            <ToolButton label="Alinhar à direita" pressed={style?.align === "right"} icon={<TextAlignRight20Regular />} onClick={align("right")} />
+            <ToolButton label="Alinhar à esquerda" pressed={style?.align === "left"} icon={<Icon name="alignLeft" />} onClick={align("left")} />
+            <ToolButton label="Centralizar" pressed={style?.align === "center"} icon={<Icon name="alignCenter" />} onClick={align("center")} />
+            <ToolButton label="Alinhar à direita" pressed={style?.align === "right"} icon={<Icon name="alignRight" />} onClick={align("right")} />
             <ToolButton
               label="Mesclar e centralizar"
               text="Mesclar"
               pressed={actions.isMerged}
-              icon={<TableCellsMerge20Regular />}
+              icon={<Icon name="merge" />}
               onClick={() => (actions.isMerged ? actions.unmerge() : actions.merge("center"))}
             />
             <MenuButton
               label="Opções de mesclagem"
               onClosed={onLeave}
               items={[
-                { label: "Mesclar e centralizar", icon: <TableCellsMerge20Regular />, onSelect: () => actions.merge("center") },
+                { label: "Mesclar e centralizar", icon: <Icon name="merge" />, onSelect: () => actions.merge("center") },
                 { label: "Mesclar cada linha", onSelect: () => actions.merge("across") },
                 { label: "Mesclar células", onSelect: () => actions.merge("all") },
                 "separator",
-                { label: "Desfazer mesclagem", icon: <TableCellsSplit20Regular />, disabled: !actions.isMerged, onSelect: actions.unmerge },
+                { label: "Desfazer mesclagem", icon: <Icon name="unmerge" />, disabled: !actions.isMerged, onSelect: actions.unmerge },
               ]}
             />
           </Row>
@@ -296,29 +285,29 @@ function HomeTab({ actions, onEdit, onFind, onReplace, onPainter, isPainting, on
             ))}
           </select>
           <Row>
-            <ToolButton label="Formato de moeda" icon={<Money20Regular />} onClick={() => actions.formatCells({ type: "currency", currency: "BRL" })} />
-            <ToolButton label="Formato de porcentagem" icon={<TextPercent20Regular />} onClick={() => actions.formatCells({ type: "percent", decimals: 0 })} />
-            <ToolButton label="Aumentar casas decimais" icon={<DecimalArrowLeft20Regular />} onClick={() => actions.changeDecimals(1)} />
-            <ToolButton label="Diminuir casas decimais" icon={<DecimalArrowRight20Regular />} onClick={() => actions.changeDecimals(-1)} />
+            <ToolButton label="Formato de moeda" icon={<Icon name="currency" />} onClick={() => actions.formatCells({ type: "currency", currency: "BRL" })} />
+            <ToolButton label="Formato de porcentagem" icon={<Icon name="percent" />} onClick={() => actions.formatCells({ type: "percent", decimals: 0 })} />
+            <ToolButton label="Aumentar casas decimais" icon={<Icon name="moreDecimals" />} onClick={() => actions.changeDecimals(1)} />
+            <ToolButton label="Diminuir casas decimais" icon={<Icon name="fewerDecimals" />} onClick={() => actions.changeDecimals(-1)} />
           </Row>
         </Rows>
       </Group>
       <Group label="Células">
         <Rows>
-          <MenuButton label="Inserir células" text="Inserir" icon={<TableInsertRow20Regular />} onClosed={onLeave} items={insertItems(actions)} />
-          <MenuButton label="Excluir células" text="Excluir" icon={<TableDeleteRow20Regular />} onClosed={onLeave} items={deleteItems(actions)} />
+          <MenuButton label="Inserir células" text="Inserir" icon={<Icon name="insertRow" />} onClosed={onLeave} items={insertItems(actions)} />
+          <MenuButton label="Excluir células" text="Excluir" icon={<Icon name="deleteRow" />} onClosed={onLeave} items={deleteItems(actions)} />
         </Rows>
       </Group>
       <Group label="Edição">
         <Rows>
           <Row>
-            <ToolButton label="AutoSoma" shortcut="Alt+=" text="Soma" icon={<Autosum20Regular />} onClick={() => actions.autoSum("SUM")} />
+            <ToolButton label="AutoSoma" shortcut="Alt+=" text="Soma" icon={<Icon name="sum" />} onClick={() => actions.autoSum("SUM")} />
             <MenuButton label="Outros cálculos" onClosed={onLeave} items={quickCalculations(actions)} />
           </Row>
           <MenuButton
             label="Limpar"
             text="Limpar"
-            icon={<Eraser20Regular />}
+            icon={<Icon name="eraser" />}
             onClosed={onLeave}
             items={[
               { label: "Limpar tudo", onSelect: actions.clearAll },
@@ -328,8 +317,8 @@ function HomeTab({ actions, onEdit, onFind, onReplace, onPainter, isPainting, on
           />
         </Rows>
         <Rows>
-          <ToolButton label="Localizar" shortcut="Ctrl+F" text="Localizar" icon={<Search20Regular />} onClick={onFind} />
-          <ToolButton label="Substituir" shortcut="Ctrl+H" text="Substituir" icon={<ArrowSwap20Regular />} onClick={onReplace} />
+          <ToolButton label="Localizar" shortcut="Ctrl+F" text="Localizar" icon={<Icon name="search" />} onClick={onFind} />
+          <ToolButton label="Substituir" shortcut="Ctrl+H" text="Substituir" icon={<Icon name="replace" />} onClick={onReplace} />
         </Rows>
       </Group>
     </>
@@ -353,8 +342,8 @@ const quickCalculations = (actions: SheetActions): MenuItem[] =>
 
 export function insertItems(actions: SheetActions): MenuItem[] {
   return [
-    { label: "Linhas da planilha", icon: <TableInsertRow20Regular />, onSelect: () => actions.insertLines("row") },
-    { label: "Colunas da planilha", icon: <TableInsertColumn20Regular />, onSelect: () => actions.insertLines("col") },
+    { label: "Linhas da planilha", icon: <Icon name="insertRow" />, onSelect: () => actions.insertLines("row") },
+    { label: "Colunas da planilha", icon: <Icon name="insertColumn" />, onSelect: () => actions.insertLines("col") },
     ...(actions.table
       ? ([
           "separator",
@@ -367,8 +356,8 @@ export function insertItems(actions: SheetActions): MenuItem[] {
 
 export function deleteItems(actions: SheetActions): MenuItem[] {
   return [
-    { label: "Linhas da planilha", icon: <TableDeleteRow20Regular />, onSelect: () => actions.deleteLines("row") },
-    { label: "Colunas da planilha", icon: <TableDeleteColumn20Regular />, onSelect: () => actions.deleteLines("col") },
+    { label: "Linhas da planilha", icon: <Icon name="deleteRow" />, onSelect: () => actions.deleteLines("row") },
+    { label: "Colunas da planilha", icon: <Icon name="deleteColumn" />, onSelect: () => actions.deleteLines("col") },
     ...(actions.table
       ? ([
           "separator",
@@ -400,21 +389,21 @@ function ChartTab({ charts, view, onView, onLeave }: RibbonProps) {
       </Group>
       <Group label="Dados">
         <Rows>
-          <ToolButton label="Alternar linhas e colunas" text="Alternar linhas e colunas" icon={<TableSwitch20Regular />} onClick={charts.switchLines} />
-          <MenuButton label="Empilhar séries" text="Séries" icon={<StackVertical20Regular />} disabled={!canStack(chart.type)} items={stacks} onClosed={onLeave} />
+          <ToolButton label="Alternar linhas e colunas" text="Alternar linhas e colunas" icon={<Icon name="switchLines" />} onClick={charts.switchLines} />
+          <MenuButton label="Empilhar séries" text="Séries" icon={<Icon name="stack" />} disabled={!canStack(chart.type)} items={stacks} onClosed={onLeave} />
         </Rows>
       </Group>
       <Group label="Elementos">
         <Rows>
-          <MenuButton label="Legenda" text="Legenda" icon={<TextNumberListLtr20Regular />} items={legends} onClosed={onLeave} />
-          <ToolButton label="Mostrar os valores no gráfico" text={hasAxes(chart.type) ? "Valores" : "Porcentagens"} icon={<TagMultiple20Regular />} pressed={chart.labels ?? false} onClick={() => charts.change({ labels: chart.labels ? null : true })} />
+          <MenuButton label="Legenda" text="Legenda" icon={<Icon name="legend" />} items={legends} onClosed={onLeave} />
+          <ToolButton label="Mostrar os valores no gráfico" text={hasAxes(chart.type) ? "Valores" : "Porcentagens"} icon={<Icon name="valueLabels" />} pressed={chart.labels ?? false} onClick={() => charts.change({ labels: chart.labels ? null : true })} />
         </Rows>
-        <ToolButton label="Painel de propriedades" text="Propriedades" icon={<PanelRight20Regular />} pressed={view.panel} onClick={() => onView({ panel: !view.panel })} />
+        <ToolButton label="Painel de propriedades" text="Propriedades" icon={<Icon name="panel" />} pressed={view.panel} onClick={() => onView({ panel: !view.panel })} />
       </Group>
       <Group label="Gráfico">
         <Rows>
-          <ToolButton label="Duplicar gráfico" shortcut="Ctrl+D" text="Duplicar" icon={<SquareMultiple20Regular />} onClick={charts.duplicate} />
-          <ToolButton label="Excluir gráfico" shortcut="Delete" text="Excluir" icon={<Delete20Regular />} onClick={charts.remove} />
+          <ToolButton label="Duplicar gráfico" shortcut="Ctrl+D" text="Duplicar" icon={<Icon name="duplicate" />} onClick={charts.duplicate} />
+          <ToolButton label="Excluir gráfico" shortcut="Delete" text="Excluir" icon={<Icon name="trash" />} onClick={charts.remove} />
         </Rows>
       </Group>
     </>
@@ -428,11 +417,11 @@ function InsertTab({ actions, charts, onAddSheet, onInserted }: RibbonProps & { 
   return (
     <>
       <Group label="Tabelas">
-        <ToolButton size="large" label="Tabela" shortcut="Ctrl+T" text="Tabela" icon={<Table32Regular />} disabled={actions.table !== null} onClick={actions.createTable} />
+        <ToolButton size="large" label="Tabela" shortcut="Ctrl+T" text="Tabela" icon={<Icon name="tableLarge" />} disabled={actions.table !== null} onClick={actions.createTable} />
         <p className="ribbon-note">Transforma a seleção em tabela: a fórmula vale para a coluna toda e as linhas novas entram sozinhas nos totais.</p>
       </Group>
       <Group label="Gráficos">
-        <ToolButton size="large" label="Gráfico de colunas" text="Colunas" icon={<DataBarVertical32Regular />} onClick={insert("column")} />
+        <ToolButton size="large" label="Gráfico de colunas" text="Colunas" icon={<Icon name="columnChartLarge" />} onClick={insert("column")} />
         <div className="tool-columns">
           {CHART_TYPE_LIST.filter((type) => type !== "column").map((type) => (
             <ToolButton key={type} label={`Gráfico de ${CHART_TYPES[type].label.toLowerCase()}`} text={CHART_TYPES[type].label} icon={CHART_TYPES[type].icon} onClick={insert(type)} />
@@ -441,10 +430,10 @@ function InsertTab({ actions, charts, onAddSheet, onInserted }: RibbonProps & { 
       </Group>
       <Group label="Planilha">
         <Rows>
-          <ToolButton label="Inserir linhas" text="Linhas" icon={<TableInsertRow20Regular />} onClick={() => actions.insertLines("row")} />
-          <ToolButton label="Inserir colunas" text="Colunas" icon={<TableInsertColumn20Regular />} onClick={() => actions.insertLines("col")} />
+          <ToolButton label="Inserir linhas" text="Linhas" icon={<Icon name="insertRow" />} onClick={() => actions.insertLines("row")} />
+          <ToolButton label="Inserir colunas" text="Colunas" icon={<Icon name="insertColumn" />} onClick={() => actions.insertLines("col")} />
         </Rows>
-        <ToolButton label="Nova aba" text="Nova aba" icon={<TableAdd20Regular />} onClick={onAddSheet} />
+        <ToolButton label="Nova aba" text="Nova aba" icon={<Icon name="addSheet" />} onClick={onAddSheet} />
       </Group>
     </>
   );
@@ -453,7 +442,7 @@ function InsertTab({ actions, charts, onAddSheet, onInserted }: RibbonProps & { 
 function FormulasTab({ actions, onLeave }: RibbonProps) {
   return (
     <Group label="Biblioteca de Funções">
-      <ToolButton size="large" label="AutoSoma" shortcut="Alt+=" text="AutoSoma" icon={<MathFormula32Regular />} onClick={() => actions.autoSum("SUM")} />
+      <ToolButton size="large" label="AutoSoma" shortcut="Alt+=" text="AutoSoma" icon={<Icon name="sumLarge" />} onClick={() => actions.autoSum("SUM")} />
       <div className="tool-columns">
         {Object.entries(FUNCTION_GROUPS).map(([group, names]) => (
           <MenuButton
@@ -474,21 +463,21 @@ function DataTab({ actions, onFind, onReplace }: RibbonProps) {
     <>
       <Group label="Classificar">
         <Rows>
-          <ToolButton label="Classificar em ordem crescente" text="Crescente" icon={<TextSortAscending20Regular />} onClick={() => actions.sort(false)} />
-          <ToolButton label="Classificar em ordem decrescente" text="Decrescente" icon={<TextSortDescending20Regular />} onClick={() => actions.sort(true)} />
+          <ToolButton label="Classificar em ordem crescente" text="Crescente" icon={<Icon name="sortAscending" />} onClick={() => actions.sort(false)} />
+          <ToolButton label="Classificar em ordem decrescente" text="Decrescente" icon={<Icon name="sortDescending" />} onClick={() => actions.sort(true)} />
         </Rows>
         <p className="ribbon-note">Usa a coluna da célula selecionada, e as linhas mudam de lugar inteiras.</p>
       </Group>
       <Group label="Ferramentas de Dados">
         <Rows>
-          <ToolButton label="Remover linhas repetidas" text="Remover repetidas" icon={<TableMultiple20Regular />} onClick={actions.removeDuplicates} />
-          <ToolButton label="Transformar em tabela" shortcut="Ctrl+T" text="Transformar em tabela" icon={<TableAdd20Regular />} disabled={actions.table !== null} onClick={actions.createTable} />
+          <ToolButton label="Remover linhas repetidas" text="Remover repetidas" icon={<Icon name="removeDuplicates" />} onClick={actions.removeDuplicates} />
+          <ToolButton label="Transformar em tabela" shortcut="Ctrl+T" text="Transformar em tabela" icon={<Icon name="addTable" />} disabled={actions.table !== null} onClick={actions.createTable} />
         </Rows>
       </Group>
       <Group label="Busca">
         <Rows>
-          <ToolButton label="Localizar" shortcut="Ctrl+F" text="Localizar" icon={<Search20Regular />} onClick={onFind} />
-          <ToolButton label="Substituir" shortcut="Ctrl+H" text="Substituir" icon={<ArrowSwap20Regular />} onClick={onReplace} />
+          <ToolButton label="Localizar" shortcut="Ctrl+F" text="Localizar" icon={<Icon name="search" />} onClick={onFind} />
+          <ToolButton label="Substituir" shortcut="Ctrl+H" text="Substituir" icon={<Icon name="replace" />} onClick={onReplace} />
         </Rows>
       </Group>
     </>
@@ -500,8 +489,8 @@ function ViewTab({ actions, view, onView, onZoom, onLeave }: RibbonProps) {
     <>
       <Group label="Mostrar">
         <Rows>
-          <ToolButton label="Linhas de grade" text="Linhas de grade" pressed={view.gridlines} icon={<Grid20Regular />} onClick={() => onView({ gridlines: !view.gridlines })} />
-          <ToolButton label="Painel de propriedades" text="Propriedades" pressed={view.panel} icon={<PanelRight20Regular />} onClick={() => onView({ panel: !view.panel })} />
+          <ToolButton label="Linhas de grade" text="Linhas de grade" pressed={view.gridlines} icon={<Icon name="gridlines" />} onClick={() => onView({ gridlines: !view.gridlines })} />
+          <ToolButton label="Painel de propriedades" text="Propriedades" pressed={view.panel} icon={<Icon name="panel" />} onClick={() => onView({ panel: !view.panel })} />
         </Rows>
       </Group>
       <Group label="Janela">
@@ -509,19 +498,19 @@ function ViewTab({ actions, view, onView, onZoom, onLeave }: RibbonProps) {
           label="Congelar painéis"
           text="Congelar painéis"
           pressed={actions.isFrozen}
-          icon={<TableFreezeColumnAndRow20Regular />}
+          icon={<Icon name="freezeBoth" />}
           onClosed={onLeave}
           items={[
-            { label: "Congelar até a célula selecionada", icon: <TableFreezeColumnAndRow20Regular />, onSelect: () => actions.freeze("cell") },
-            { label: "Congelar a primeira linha", icon: <TableFreezeRow20Regular />, onSelect: () => actions.freeze("row") },
-            { label: "Congelar a primeira coluna", icon: <TableFreezeColumn20Regular />, onSelect: () => actions.freeze("col") },
+            { label: "Congelar até a célula selecionada", icon: <Icon name="freezeBoth" />, onSelect: () => actions.freeze("cell") },
+            { label: "Congelar a primeira linha", icon: <Icon name="freezeRow" />, onSelect: () => actions.freeze("row") },
+            { label: "Congelar a primeira coluna", icon: <Icon name="freezeColumn" />, onSelect: () => actions.freeze("col") },
             "separator",
             { label: "Descongelar painéis", disabled: !actions.isFrozen, onSelect: () => actions.freeze("none") },
           ]}
         />
       </Group>
       <Group label="Zoom">
-        <ToolButton label="Zoom de 100%" text="100%" icon={<ZoomIn20Regular />} onClick={() => onZoom(1)} />
+        <ToolButton label="Zoom de 100%" text="100%" icon={<Icon name="actualSize" />} onClick={() => onZoom(1)} />
       </Group>
     </>
   );
@@ -531,26 +520,26 @@ function TableTab({ actions, view, onView }: RibbonProps) {
   return (
     <>
       <Group label="Coluna">
-        <ToolButton label="Propriedades da coluna" text="Propriedades" pressed={view.panel} icon={<PanelRight20Regular />} onClick={() => onView({ panel: !view.panel })} />
+        <ToolButton label="Propriedades da coluna" text="Propriedades" pressed={view.panel} icon={<Icon name="panel" />} onClick={() => onView({ panel: !view.panel })} />
         <Rows>
-          <ToolButton label="Classificar em ordem crescente" text="Crescente" icon={<TextSortAscending20Regular />} onClick={() => actions.sort(false)} />
-          <ToolButton label="Classificar em ordem decrescente" text="Decrescente" icon={<TextSortDescending20Regular />} onClick={() => actions.sort(true)} />
+          <ToolButton label="Classificar em ordem crescente" text="Crescente" icon={<Icon name="sortAscending" />} onClick={() => actions.sort(false)} />
+          <ToolButton label="Classificar em ordem decrescente" text="Decrescente" icon={<Icon name="sortDescending" />} onClick={() => actions.sort(true)} />
         </Rows>
       </Group>
       <Group label="Linhas e Colunas">
         <Rows>
-          <ToolButton label="Nova linha no fim" text="Linha no fim" icon={<TableInsertRow20Regular />} onClick={() => actions.onTable("appendRow")} />
-          <ToolButton label="Inserir coluna à esquerda" text="Coluna à esquerda" icon={<TableInsertColumn20Regular />} onClick={() => actions.onTable("insertColumn")} />
+          <ToolButton label="Nova linha no fim" text="Linha no fim" icon={<Icon name="insertRow" />} onClick={() => actions.onTable("appendRow")} />
+          <ToolButton label="Inserir coluna à esquerda" text="Coluna à esquerda" icon={<Icon name="insertColumn" />} onClick={() => actions.onTable("insertColumn")} />
         </Rows>
         <Rows>
-          <ToolButton label="Excluir linhas da tabela" text="Excluir linhas" icon={<TableDeleteRow20Regular />} onClick={() => actions.onTable("deleteRow")} />
-          <ToolButton label="Excluir coluna da tabela" text="Excluir coluna" icon={<TableDeleteColumn20Regular />} onClick={() => actions.onTable("deleteColumn")} />
+          <ToolButton label="Excluir linhas da tabela" text="Excluir linhas" icon={<Icon name="deleteRow" />} onClick={() => actions.onTable("deleteRow")} />
+          <ToolButton label="Excluir coluna da tabela" text="Excluir coluna" icon={<Icon name="deleteColumn" />} onClick={() => actions.onTable("deleteColumn")} />
         </Rows>
       </Group>
       <Group label="Tabela">
         <Rows>
-          <ToolButton label="Linha de totais" text="Linha de totais" icon={<Autosum20Regular />} onClick={() => actions.onTable("toggleTotals")} />
-          <ToolButton label="Converter em intervalo" text="Converter em intervalo" icon={<TableDismiss20Regular />} onClick={actions.convertToRange} />
+          <ToolButton label="Linha de totais" text="Linha de totais" icon={<Icon name="sum" />} onClick={() => actions.onTable("toggleTotals")} />
+          <ToolButton label="Converter em intervalo" text="Converter em intervalo" icon={<Icon name="removeTable" />} onClick={actions.convertToRange} />
         </Rows>
       </Group>
     </>

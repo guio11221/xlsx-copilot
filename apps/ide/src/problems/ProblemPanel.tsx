@@ -1,5 +1,5 @@
-import { Dismiss16Regular } from "@fluentui/react-icons";
 import { formatAddress, type Problem } from "@xlsx-copilot/core";
+import { Icon } from "../icons/Icon.tsx";
 import type { ProblemLocation } from "./locate.ts";
 
 /** Um problema e o lugar em que ele está. */
@@ -27,7 +27,7 @@ export function ProblemPanel({ problems, truncated, sheetNames, onSelect, onClos
       <header>
         <h2>{problems.length === 1 ? "1 problema" : `${problems.length}${truncated ? "+" : ""} problemas`}</h2>
         <button type="button" className="icon-button" aria-label="Fechar" onClick={onClose}>
-          <Dismiss16Regular />
+          <Icon name="close" />
         </button>
       </header>
       <ul>

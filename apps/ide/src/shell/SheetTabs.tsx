@@ -1,5 +1,5 @@
-import { Add16Regular } from "@fluentui/react-icons";
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "../icons/Icon.tsx";
 import { Menu, type Anchor } from "./Menu.tsx";
 
 interface SheetTabsProps {
@@ -73,7 +73,7 @@ export function SheetTabs(props: SheetTabsProps) {
         ),
       )}
       <button type="button" className="add" aria-label="Nova aba" title="Nova aba" onPointerDown={(event) => event.preventDefault()} onClick={onAdd}>
-        <Add16Regular />
+        <Icon name="add" />
       </button>
       {menu && (
         <Menu

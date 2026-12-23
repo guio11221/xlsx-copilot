@@ -1,5 +1,5 @@
 import type { ChartType, CompiledChart } from "@xlsx-copilot/core";
-import { Add16Regular, Dismiss16Regular } from "@fluentui/react-icons";
+import { Icon } from "../icons/Icon.tsx";
 import { checkChartRange, normalizeChartRange } from "../document/charts.ts";
 import { DraftField, Field, TextField } from "../inspector/fields.tsx";
 import { ColorPicker } from "../shell/ColorPicker.tsx";
@@ -80,7 +80,7 @@ export function ChartFields({ charts, compiled, sheetNames, errorAt }: ChartFiel
               </PopoverButton>
             )}
             <button type="button" className="icon-button" aria-label={`Remover a série ${index + 1}`} title="Remover a série" onClick={() => charts.removeSeries(index)}>
-              <Dismiss16Regular />
+              <Icon name="close" />
             </button>
             <DraftField
               label="Nome"
@@ -103,7 +103,7 @@ export function ChartFields({ charts, compiled, sheetNames, errorAt }: ChartFiel
       {isRound && series.length > 1 && <p className="hint">Pizza e rosca mostram só a primeira série.</p>}
       <div className="actions">
         <button type="button" onClick={charts.addSeries}>
-          <Add16Regular /> Adicionar série
+          <Icon name="add" /> Adicionar série
         </button>
       </div>
 

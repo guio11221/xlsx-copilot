@@ -1,5 +1,5 @@
-import { Dismiss16Regular } from "@fluentui/react-icons";
 import { formatAddress, type Position } from "@xlsx-copilot/core";
+import { Icon } from "../icons/Icon.tsx";
 import type { ImportReport } from "./useProject.ts";
 
 interface ImportPanelProps {
@@ -19,7 +19,7 @@ export function ImportPanel({ report, sheetNames, onSelect, onClose }: ImportPan
       <header>
         <h2>O que mudou em relação a {report.name}</h2>
         <button type="button" className="icon-button" aria-label="Fechar" onClick={onClose}>
-          <Dismiss16Regular />
+          <Icon name="close" />
         </button>
       </header>
       <ul>
