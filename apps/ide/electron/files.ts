@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { basename, extname } from "node:path";
+import { constants, copyFile, link, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { basename, dirname, extname, join } from "node:path";
 import { parseSpec, type WorkbookSpec } from "@xlsx-copilot/core";
+import { READABLE_EXTENSIONS } from "@xlsx-copilot/reader";
 
 /** Erro com uma mensagem pronta para o usuário. */
 export class FileError extends Error {}
@@ -32,11 +33,11 @@ export async function readProject(path: string): Promise<WorkbookSpec> {
 }
 
 /** Acima disto a leitura seria recusada de qualquer jeito, e só ocuparia memória. */
-const MAX_XLSX = 50 * 1024 * 1024;
+const MAX_SPREADSHEET = 50 * 1024 * 1024;
 
-/** Diz se é uma planilha do Excel, que a tela precisa traduzir. */
-export function isExcelFile(path: string): boolean {
-  return /\.xls[xm]?$/i.test(path);
+/** Diz se é uma planilha de outro programa, que a tela precisa traduzir. */
+export function isSpreadsheet(path: string): boolean {
+  return (READABLE_EXTENSIONS as readonly string[]).includes(extname(path).slice(1).toLowerCase());
 }
 
 /**
@@ -44,9 +45,9 @@ export function isExcelFile(path: string): boolean {
  * um arquivo malicioso que explorasse a leitura não alcançaria o disco.
  * @throws {FileError}
  */
-export async function readExcelFile(path: string): Promise<Uint8Array> {
+export async function readSpreadsheetFile(path: string): Promise<Uint8Array> {
   try {
-    if ((await stat(path)).size > MAX_XLSX) throw new FileError("O arquivo é grande demais: dá para abrir até 50 MB.");
+    if ((await stat(path)).size > MAX_SPREADSHEET) throw new FileError("O arquivo é grande demais: dá para abrir até 50 MB.");
     return new Uint8Array(await readFile(path));
   } catch (error) {
     throw error instanceof FileError ? error : new FileError(explain(error));
@@ -71,6 +72,47 @@ export async function writeSafely(path: string, content: string | Uint8Array): P
   } catch (error) {
     await rm(temporary, { force: true });
     throw new FileError(explain(error));
+  }
+}
+
+/**
+ * Grava um .xlsx na pasta de outro arquivo, com o nome dele, sem nunca passar
+ * por cima do que já existe: "Vendas.xlsx", "Vendas (2).xlsx"…
+ * @returns o caminho usado
+ * @throws {FileError}
+ */
+export async function writeBeside(source: string, bytes: Uint8Array): Promise<string> {
+  const folder = dirname(source);
+  const temporary = join(folder, `${randomUUID()}.tmp`);
+  try {
+    await writeFile(temporary, bytes);
+    for (let copy = 1; ; copy++) {
+      const path = join(folder, `${projectName(source)}${copy === 1 ? "" : ` (${copy})`}.xlsx`);
+      if (await claim(temporary, path)) return path;
+    }
+  } catch (error) {
+    throw new FileError(explain(error));
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}
+
+/** Dá o nome definitivo ao arquivo pronto. @returns falso se o nome já estiver em uso */
+async function claim(temporary: string, path: string): Promise<boolean> {
+  try {
+    // Renomear apagaria o que existe. Uma ligação falha, sem brecha entre conferir e gravar.
+    await link(temporary, path);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+    // Um pendrive não tem ligações. A cópia também se recusa a passar por cima.
+    try {
+      await copyFile(temporary, path, constants.COPYFILE_EXCL);
+      return true;
+    } catch (copyError) {
+      if ((copyError as NodeJS.ErrnoException).code === "EEXIST") return false;
+      throw copyError;
+    }
   }
 }
 

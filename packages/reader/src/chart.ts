@@ -1,5 +1,5 @@
 import { chartColor, isSameSheet, MAX_SERIES_POINTS, parseChartRange, printSheetPrefix, formatAddress, formatRange, type Chart, type ChartSeries, type ChartType } from "@xlsx-copilot/core";
-import { expandWholeLines } from "./formulas.ts";
+import { expandWholeLines } from "./whole-lines.ts";
 import { readDrawingColor } from "./styles.ts";
 import { child, descendants, isTrue, parseTree, type XmlNode } from "./xml.ts";
 

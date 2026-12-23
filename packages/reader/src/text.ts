@@ -29,13 +29,14 @@ export function readSharedStrings(source: string | null): { texts: string[]; for
   return { texts, formatted };
 }
 
-/**
- * Desfaz a escrita `_x000D_`, que o Excel usa para caracteres especiais, e
- * tira os de controle, que o nosso formato não aceita.
- */
+/** Desfaz a escrita `_x000D_`, que o Excel usa no XML para caracteres especiais. */
 export function decodeText(text: string): string {
+  return cleanText(text.replace(/_x([0-9A-Fa-f]{4})_/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16))));
+}
+
+/** Tira os caracteres de controle, que o nosso formato não aceita. */
+export function cleanText(text: string): string {
   return text
-    .replace(/_x([0-9A-Fa-f]{4})_/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
     .replace(/\r\n?/g, "\n")
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/gu, "");
 }

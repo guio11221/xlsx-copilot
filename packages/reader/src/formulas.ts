@@ -1,19 +1,7 @@
-import { EXCEL, FormulaSyntaxError, fromFileFormula, isSameSheet, parseFormula, referencedRanges } from "@xlsx-copilot/core";
+import { FormulaSyntaxError, fromFileFormula, isSameSheet, parseFormula, referencedRanges } from "@xlsx-copilot/core";
 import type { LossCode } from "./losses.ts";
-
-/**
- * Escreve colunas e linhas inteiras como intervalos comuns, que o motor entende.
- *
- * @example expandWholeLines("SUM(B:B)") // "SUM(B$1:B$1048576)"
- */
-export function expandWholeLines(formula: string): string {
-  if (!formula.includes(":")) return formula;
-  return outsideQuotes(formula, (part) =>
-    part
-      .replace(/(?<![\w.$:\p{L}])(\$?[A-Z]{1,3}):(\$?[A-Z]{1,3})(?![\w.(!\p{L}])/gu, `$1$$1:$2$$${EXCEL.maxRows}`)
-      .replace(/(?<![\w.$:\p{L}])(\$?\d+):(\$?\d+)(?![\w.(!\p{L}])/gu, "$$A$1:$$XFD$2"),
-  );
-}
+import { expandNames } from "./names.ts";
+import { expandWholeLines, outsideQuotes } from "./whole-lines.ts";
 
 export type TranslatedFormula = { formula: string } | { loss: LossCode; detail?: string };
 
@@ -21,9 +9,10 @@ export type TranslatedFormula = { formula: string } | { loss: LossCode; detail?:
  * Confere se o motor calcula a fórmula. Se não, diz por quê.
  *
  * @param sheetNames abas trazidas do arquivo, que as fórmulas podem citar.
+ * @param names nomes definidos, que o nosso documento não tem e são trocados pelo conteúdo.
  */
-export function translateFormula(source: string, sheetName: string, sheetNames: readonly string[]): TranslatedFormula {
-  const formula = expandWholeLines(removeOwnName(fromFileFormula(source), sheetName));
+export function translateFormula(source: string, sheetName: string, sheetNames: readonly string[], names: ReadonlyMap<string, string>): TranslatedFormula {
+  const formula = expandWholeLines(removeOwnName(expandNames(fromFileFormula(source), names), sheetName));
   try {
     const ranges = referencedRanges(parseFormula(formula, { references: "cell" }));
     const isKnownSheet = ({ sheet }: { sheet?: string }) => sheet === undefined || sheetNames.some((name) => isSameSheet(name, sheet));
@@ -57,14 +46,6 @@ function isKnown(name: string): boolean {
     // Uma função conhecida reclama da falta de argumentos, e não do nome.
     return /argumento/.test((error as Error).message);
   }
-}
-
-/** Aplica uma troca só fora dos textos entre aspas. */
-function outsideQuotes(formula: string, replace: (part: string) => string): string {
-  return formula
-    .split(/("(?:[^"]|"")*")/)
-    .map((part, index) => (index % 2 === 0 ? replace(part) : part))
-    .join("");
 }
 
 const withoutQuotes = (formula: string): string => formula.replace(/"(?:[^"]|"")*"/g, '""');

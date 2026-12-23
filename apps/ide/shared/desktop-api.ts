@@ -24,6 +24,16 @@ export interface RecentFile {
   pinned: boolean;
 }
 
+/** Um arquivo escolhido para converter. O caminho completo fica no processo principal. */
+export interface ConversionFile {
+  id: string;
+  name: string;
+  fileName: string;
+  folder: string;
+}
+
+export type Failed = { status: "failed"; message: string };
+
 /**
  * Tudo que a tela pode pedir ao sistema. A lista é curta de propósito: a tela
  * não tem acesso ao disco e nunca informa caminhos. Quem escolhe o arquivo é o
@@ -43,6 +53,13 @@ export interface DesktopApi {
   saveProject(spec: WorkbookSpec, options: { as: boolean }): Promise<SaveResult>;
   /** Esquece o arquivo atual, para o próximo salvamento perguntar onde. */
   startNewProject(): Promise<void>;
+  /** Pergunta quais arquivos converter. Vazio se o usuário desistir. */
+  chooseConversions(): Promise<ConversionFile[]>;
+  readConversion(id: string): Promise<{ status: "read"; bytes: Uint8Array } | Failed>;
+  /** Grava o .xlsx ao lado do original, com outro nome se já houver um. */
+  saveConversion(id: string, bytes: Uint8Array): Promise<{ status: "saved"; fileName: string } | Failed>;
+  /** Abre a pasta do arquivo convertido, com ele selecionado. */
+  showConversion(id: string): void;
   exportXlsx(bytes: Uint8Array): Promise<SaveResult>;
   /** Recorta, copia ou cola como o atalho faria. A tela não pode ler a área de transferência sozinha. */
   edit(action: "cut" | "copy" | "paste"): void;
@@ -66,6 +83,10 @@ export const CHANNELS = {
   save: "project:save",
   startNew: "project:new",
   export: "project:export",
+  chooseConversions: "convert:choose",
+  readConversion: "convert:read",
+  saveConversion: "convert:save",
+  showConversion: "convert:show",
   askToSave: "project:ask-to-save",
   unsaved: "window:unsaved",
   close: "window:close",

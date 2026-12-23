@@ -3,7 +3,6 @@ import { ReadError } from "./read-error.ts";
 import { readXml } from "./xml.ts";
 
 const MB = 1024 * 1024;
-const MAX_FILE = 50 * MB;
 /** Um arquivo pequeno pode crescer mil vezes ao ser aberto e acabar com a memória. */
 const MAX_EXPANDED = 400 * MB;
 
@@ -27,11 +26,6 @@ export class Archive {
 
   /** @throws {ReadError} */
   static open(bytes: Uint8Array): Archive {
-    if (bytes.length > MAX_FILE) throw new ReadError(`O arquivo tem mais de ${MAX_FILE / MB} MB, o máximo que dá para abrir.`);
-    // Este começo identifica o formato antigo, também usado para guardar arquivos com senha.
-    if (bytes[0] === 0xd0 && bytes[1] === 0xcf) {
-      throw new ReadError("O arquivo está protegido por senha ou é do formato antigo (.xls). No Excel, salve uma cópia sem senha como .xlsx.");
-    }
     try {
       return new Archive(openZip(bytes));
     } catch (error) {
@@ -41,10 +35,15 @@ export class Archive {
 
   /** Conteúdo de uma parte, ou `null` se ela não existir. */
   async text(path: string): Promise<string | null> {
+    const bytes = await this.bytes(path);
+    return bytes && new TextDecoder().decode(bytes);
+  }
+
+  async bytes(path: string): Promise<Uint8Array | null> {
     const file = this.#files.get(path.toLowerCase());
     if (!file) return null;
     try {
-      return await file.text();
+      return await file.bytes();
     } catch (error) {
       throw error instanceof ZipError ? new ReadError("O arquivo está danificado.") : error;
     }

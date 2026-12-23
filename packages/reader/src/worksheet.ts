@@ -1,5 +1,5 @@
 import { adjustFormula, parseAddress, parseRange, type Area, type Position } from "@xlsx-copilot/core";
-import { expandWholeLines } from "./formulas.ts";
+import { expandWholeLines } from "./whole-lines.ts";
 import { damaged } from "./read-error.ts";
 import { decodeText } from "./text.ts";
 import { isTrue, readXml } from "./xml.ts";

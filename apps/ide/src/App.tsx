@@ -5,6 +5,7 @@ import { createChartActions, type CopiedChart } from "./chart/chart-actions.ts";
 import { ChartMenu } from "./chart/ChartMenu.tsx";
 import { findChartReferences } from "./chart/references.ts";
 import type { Look } from "./document/clip.ts";
+import { useConversions } from "./convert/useConversions.ts";
 import { useDocument } from "./document/useDocument.ts";
 import { EditorInput } from "./editing/EditorInput.tsx";
 import { FormulaHelp } from "./editing/FormulaHelp.tsx";
@@ -141,6 +142,8 @@ export function App() {
     [load],
   );
   const { execute, name, unsaved } = useProject({ spec, onLoad: loadProject, onUndo: undo, onRedo: redo, onNotice: setNotice, onImport: setImported });
+
+  const conversions = useConversions();
 
   // O pincel age quando o botão do mouse é solto, com a área de destino completa.
   const paint = useEffectEvent(() => {
@@ -773,6 +776,7 @@ export function App() {
           }}
           onTemplate={(template) => void execute({ template })}
           onRecent={(recent) => void execute({ recent })}
+          conversions={conversions}
           onClose={() => setStart("closed")}
         />
       )}

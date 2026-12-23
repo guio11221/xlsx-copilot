@@ -1,4 +1,4 @@
-import type { Position } from "@xlsx-copilot/core";
+import { EXCEL, type Position } from "@xlsx-copilot/core";
 
 export interface LossCell extends Position {
   /** Posição da aba no documento. */
@@ -24,10 +24,13 @@ const MESSAGES = {
   formulaExternal: (count: number) => `${formulas(count)} com referência a outro arquivo ou a várias abas de uma vez ${became(count)}.`,
   formulaFunction: (count: number, details: string) => `${formulas(count)} com funções ainda não disponíveis (${details}) ${became(count)}.`,
   formulaOther: (count: number) => `${formulas(count)} com recursos ainda não disponíveis ${became(count)}.`,
+  formulaCircular: (count: number) => `${formulas(count)} em referência circular ${became(count)}. As outras do mesmo círculo continuam.`,
   formulaNoResult: (count: number) => `${formulas(count)} sem resultado gravado no arquivo ${count === 1 ? "ficou" : "ficaram"} como texto.`,
   errorValue: (count: number) => `${cells(count)} com erro, como #N/D, ${count === 1 ? "ficou" : "ficaram"} com o erro como texto.`,
+  textCut: (count: number) => `${cells(count)} com texto maior que o limite do Excel, de 32.767 caracteres, ${count === 1 ? "foi cortada" : "foram cortadas"}.`,
   time: (count: number) => `${cells(count)} com hora: o aplicativo ainda não mostra horas. O valor virou número, em dias.`,
   chart: (count: number) => `${count === 1 ? "1 gráfico não foi trazido" : `${count} gráficos não foram trazidos`}: o tipo ainda não existe aqui ou os dados não vêm de células.`,
+  chartBinary: (count: number) => `${count === 1 ? "1 gráfico não foi trazido" : `${count} gráficos não foram trazidos`}. Os de arquivos .xls ainda não são lidos.`,
   chartLook: (count: number) => `${count === 1 ? "1 gráfico foi simplificado" : `${count} gráficos foram simplificados`}. Compare com o original antes de usar.`,
   pivot: () => "As tabelas dinâmicas ficaram só com os valores.",
   image: () => "As imagens e os desenhos não foram trazidos.",
@@ -73,6 +76,14 @@ export class LossList {
       return [{ code, message: MESSAGES[code](loss.count, shown.join(", ")), cells: loss.cells, count: loss.count }];
     });
   }
+}
+
+/** Outros programas aceitam textos maiores que os do Excel, que se recusaria a abrir o arquivo. */
+export function cutText(text: string, cell: LossCell, losses: LossList): string {
+  if (text.length <= EXCEL.maxCellText) return text;
+  losses.add("textCut", cell);
+  // Cortar um emoji ao meio deixaria um caractere inválido.
+  return text.slice(0, EXCEL.maxCellText).replace(/[\ud800-\udbff]$/, "");
 }
 
 /** Nomes que o usuário conhece das funções que mais aparecem e ainda não temos. */

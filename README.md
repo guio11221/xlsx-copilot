@@ -14,6 +14,7 @@ Requer Node 24 ou mais novo.
 | `npm run instalador` | Gera o instalador do Windows em `apps/ide/release` |
 | `npm run api` | Inicia a API em http://127.0.0.1:3000 |
 | `npm run gerar -- exemplos/vendas.json` | Gera `saida/vendas.xlsx` |
+| `npm run converter -- pasta` | Converte `.xls`, `.xlsb` e `.csv` em `.xlsx`, com relatório |
 | `npm run check` | Confere tipos, lint e testes |
 
 ## Onde fica cada coisa
@@ -24,7 +25,8 @@ Requer Node 24 ou mais novo.
 - `packages/spec`: formato do documento
 - `packages/core`: validação, fórmulas e compilação em células
 - `packages/writer`: gravação do arquivo
-- `packages/reader`: leitura de planilhas existentes
+- `packages/reader`: leitura de `.xlsx`, `.xlsb`, `.xls`, CSV e tabelas HTML
+- `packages/converter`: de qualquer formato lido para `.xlsx`, com relatório
 - `packages/zip`: o arquivo ZIP que embrulha o xlsx
 - `docs/decisoes`: por que o projeto é assim
 

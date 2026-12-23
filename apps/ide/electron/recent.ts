@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import type { RecentFile } from "../shared/desktop-api.ts";
-import { isExcelFile, projectName, writeSafely } from "./files.ts";
+import { isSpreadsheet, projectName, writeSafely } from "./files.ts";
 
 interface Entry {
   id: string;
@@ -41,7 +41,7 @@ export class RecentFiles {
         name: projectName(path),
         fileName: basename(path),
         folder: dirname(path),
-        kind: isExcelFile(path) ? "xlsx" : "project",
+        kind: isSpreadsheet(path) ? "xlsx" : "project",
         usedAt,
         pinned,
       }));

@@ -1,13 +1,13 @@
 import type { Config } from "./config.ts";
 import { ApiError } from "./errors.ts";
 import { TaskTimeoutError, ThreadPool } from "./thread-pool.ts";
-import type { Task, TaskResult } from "./worker.ts";
+import type { Task, TaskResult, Work } from "./worker.ts";
 
 /** Memória de cada thread. Um documento no limite de células cabe com folga. */
 const WORKER_MEMORY_MB = 1024;
 
 export interface Pool {
-  run(input: unknown, options: { generate: boolean }): Promise<TaskResult>;
+  run(work: Work): Promise<TaskResult>;
   close(): Promise<void>;
 }
 
@@ -20,14 +20,14 @@ export function createPool(config: Config): Pool {
   const threads = new ThreadPool<Task, TaskResult>(new URL("./worker.ts", import.meta.url), { max: config.workers, memory: WORKER_MEMORY_MB });
   let pending = 0;
   return {
-    async run(input, { generate }) {
+    async run(work) {
       // Recusar logo é melhor do que aceitar e deixar o tempo esgotar na fila.
       if (pending >= config.workers + config.maxQueue) {
         throw new ApiError(503, "BUSY", "O servidor está ocupado. Tente de novo em alguns segundos.");
       }
       pending++;
       try {
-        return await threads.run({ input, maxCells: config.maxCells, generate }, config.timeoutMs);
+        return await threads.run({ ...work, maxCells: config.maxCells }, config.timeoutMs);
       } catch (error) {
         throw toApiError(error);
       } finally {

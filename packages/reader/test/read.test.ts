@@ -3,7 +3,7 @@ import { compileWorkbook, previewWorkbook, type FreeCell, type WorkbookInput } f
 import { writeXlsx } from "@xlsx-copilot/writer";
 import { createZip } from "@xlsx-copilot/zip";
 import { describe, expect, it } from "vitest";
-import { ReadError, readXlsx } from "../src/index.ts";
+import { ReadError, readSpreadsheet } from "../src/index.ts";
 
 interface Parts {
   sheets: string[];
@@ -30,7 +30,7 @@ async function build({ sheets, names = ["Plan1", "Plan2"], strings = "", styles 
 }
 
 async function read(parts: Parts) {
-  const { spec, losses } = await readXlsx(await build(parts));
+  const { spec, losses } = await readSpreadsheet(await build(parts));
   return { spec, cells: spec.sheets[0]!.cells!, losses: Object.fromEntries(losses.map(({ code, count }) => [code, count])), messages: losses.map(({ message }) => message) };
 }
 
@@ -58,7 +58,7 @@ describe("ida e volta", () => {
     const input: WorkbookInput = { version: 1, sheets: [{ name: "Teste & Cia", blocks: [], cells, columnWidths: { A: 30, B: 12.5 }, rowHeights: { 1: 45.5 }, merges: ["D1:F2", "A10:A12"], frozen: { rows: 1, cols: 2 } }] };
     const compiled = compileWorkbook(input);
     if (!compiled.ok) throw new Error(JSON.stringify(compiled.problems));
-    const { spec, losses } = await readXlsx(await writeXlsx(compiled.workbook));
+    const { spec, losses } = await readSpreadsheet(await writeXlsx(compiled.workbook));
     expect(losses).toEqual([]);
     expect(spec.sheets[0]!.name).toBe("Teste & Cia");
     expect(spec.sheets[0]!.columnWidths).toMatchObject({ A: 30, B: 12.5 });
@@ -70,7 +70,7 @@ describe("ida e volta", () => {
   it("um projeto com tabela volta com os mesmos valores e fórmulas", async () => {
     const compiled = compileWorkbook(JSON.parse(await readFile(new URL("../../../exemplos/vendas.json", import.meta.url), "utf8")));
     if (!compiled.ok) throw new Error();
-    const { spec, losses } = await readXlsx(await writeXlsx(compiled.workbook));
+    const { spec, losses } = await readSpreadsheet(await writeXlsx(compiled.workbook));
     // As linhas da tabela são cinza no arquivo, e as bordas livres são sempre pretas.
     expect(losses.map(({ code }) => code)).toEqual(["appearance"]);
     const back = previewWorkbook(spec).sheets[0]!.cells.map(({ row, col, value }) => ({ row, col, value }));
@@ -234,16 +234,36 @@ describe("formatos", () => {
   });
 });
 
+describe("contas em círculo", () => {
+  it("abre o círculo em uma célula só, com o valor gravado", async () => {
+    const row = formula("A1", "C1*0.1", "10") + formula("B1", "A1+1", "11") + formula("C1", "B1+89", "100") + formula("D1", "C1*2", "200");
+    const { spec, cells, losses } = await read({ sheets: [`<row r="1">${row}</row>`] });
+    expect(cells).toEqual({ A1: { value: 10 }, B1: { formula: "A1+1" }, C1: { formula: "B1+89" }, D1: { formula: "C1*2" } });
+    expect(losses).toEqual({ formulaCircular: 1 });
+    expect(compileWorkbook(spec).ok).toBe(true);
+  });
+
+  it("abre todos, mesmo sendo muitos", async () => {
+    const rows = Array.from({ length: 300 }, (_, i) => `<row r="${i + 1}">${formula(`A${i + 1}`, `B${i + 1}`)}${formula(`B${i + 1}`, `A${i + 1}`)}</row>`);
+    const { spec, losses } = await read({ sheets: [rows.join("")] });
+    expect(losses).toEqual({ formulaCircular: 300 });
+    expect(compileWorkbook(spec).ok).toBe(true);
+  });
+});
+
 describe("arquivos que não abrem", () => {
   it.each<[string, () => Promise<Uint8Array> | Uint8Array, RegExp]>([
-    ["texto", () => new TextEncoder().encode("nome;valor"), /não é uma planilha/],
-    ["vazio", () => new Uint8Array(), /não é uma planilha/],
-    ["com senha ou .xls", () => new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]), /senha/],
+    ["vazio", () => new Uint8Array(), /está vazio/],
+    ["imagem", () => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]), /não é uma planilha/],
+    ["PDF", () => new TextEncoder().encode("%PDF-1.7\n1 0 obj"), /não é uma planilha/],
+    ["JSON", () => new TextEncoder().encode('{"a": 1}'), /não é uma planilha/],
+    ["XML 2003", () => new TextEncoder().encode('<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"/>'), /XML 2003/],
+    ["página sem tabela", () => new TextEncoder().encode("<html><body>Oi</body></html>"), /nenhuma tabela/],
     ["outro zip", () => createZip([{ path: "a.txt", content: "a" }]), /não é uma planilha/],
     ["sem abas", () => build({ sheets: [] }), /nenhuma aba/],
     ["cortado", async () => (await build({ sheets: [""] })).slice(0, 300), /não é uma planilha|danificado/],
   ])("%s", async (_name, make, message) => {
-    const error = await readXlsx(await make()).catch((caught: unknown) => caught);
+    const error = await readSpreadsheet(await make()).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(ReadError);
     expect((error as Error).message).toMatch(message);
   });
@@ -252,6 +272,6 @@ describe("arquivos que não abrem", () => {
     ["aba cortada ao meio", { sheets: ['<row r="1"><c r="A1"><v>1</v></c><c r="B1" t="s'] }],
     ["texto que não existe", { sheets: ['<row r="1"><c r="A1" t="s"><v>3</v></c></row>'], strings: "<si><t>a</t></si>" }],
   ])("não esconde dados perdidos: %s", async (_name, parts) => {
-    await expect(build(parts).then(readXlsx)).rejects.toThrow(/falta uma parte/);
+    await expect(build(parts).then(readSpreadsheet)).rejects.toThrow(/falta uma parte/);
   });
 });

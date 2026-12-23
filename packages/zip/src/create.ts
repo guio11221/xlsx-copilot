@@ -5,7 +5,7 @@ import { CENTRAL_HEADER, CENTRAL_SIZE, DEFLATED, END, END_SIZE, LOCAL_HEADER, LO
 export interface ZipSource {
   path: string;
   /** Em pedaços, o texto nunca fica inteiro na memória. */
-  content: string | Iterable<string>;
+  content: string | Iterable<string> | Uint8Array<ArrayBuffer>;
 }
 
 /** A versão 2.0 do formato, a primeira com DEFLATE e pastas. */
@@ -69,8 +69,8 @@ export async function createZip(files: Iterable<ZipSource>): Promise<Uint8Array<
 }
 
 /** Comprime aos poucos, medindo e conferindo o conteúdo no caminho. */
-async function compress(content: string | Iterable<string>) {
-  const chunks = encode(typeof content === "string" ? [content] : content);
+async function compress(content: ZipSource["content"]) {
+  const chunks = content instanceof Uint8Array ? [content].values() : encode(typeof content === "string" ? [content] : content);
   let size = 0;
   let crc = 0;
   const source = new ReadableStream<Uint8Array<ArrayBuffer>>({

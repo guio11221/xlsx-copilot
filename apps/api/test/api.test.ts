@@ -41,6 +41,47 @@ const textTable = (rows: object[], columns = [{ key: "a", header: "A", type: "te
   sheets: [{ name: "A", blocks: [{ id: "t", type: "table", at: "A1", columns, rows }] }],
 });
 
+describe("converter", () => {
+  const convert = (path: string, body: string | Uint8Array) => send(base + path, { method: "POST", body: body as string, headers: auth });
+
+  it("devolve o .xlsx com o resumo das diferenças", async () => {
+    const response = await convert("/v1/convert?filename=Pre%C3%A7os.csv", `código;valor\n00123;1,5\n00124;"${"x".repeat(40_000)}"`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-disposition")).toContain('filename="Precos.xlsx"');
+    expect(response.headers.get("x-conversion-differences")).toBe("textCut=1");
+    const files = openZip(response.bytes);
+    expect(await files.find(({ path }) => path === "xl/workbook.xml")!.text()).toContain('name="Preços"');
+  });
+
+  it("só o relatório, ou os dados em JSON", async () => {
+    const report = { sheets: ["Lista"], cells: 4, formulas: 0, differences: [] };
+    expect((await convert("/v1/convert/report?filename=Lista.csv", "a;b\n1;2")).json()).toEqual(report);
+    const { document, report: same } = (await convert("/v1/convert/document?filename=Lista.csv", "a;b\n1;2")).json();
+    expect(same).toEqual(report);
+    // O documento lido pode ser enviado de volta para gerar o arquivo.
+    expect((await post("/v1/workbooks", document)).status).toBe(200);
+  });
+
+  it("converte um .xlsx gerado aqui", async () => {
+    const { bytes } = await post("/v1/workbooks", example);
+    const response = await convert("/v1/convert/report", bytes);
+    expect(response.json()).toMatchObject({ sheets: ["Vendas"], differences: [{ code: "appearance" }] });
+  });
+
+  it.each([
+    ["vazio", "", 400, "INVALID_REQUEST"],
+    ["não é planilha", "%PDF-1.7", 422, "INVALID_FILE"],
+    ["células demais", "1;2;3;4;5\n".repeat(300), 422, "INVALID_FILE"],
+  ])("recusa: %s", async (_name, body, status, code) => {
+    const response = await convert("/v1/convert", body);
+    expect([response.status, response.json().error.code]).toEqual([status, code]);
+  });
+
+  it("pede a chave", async () => {
+    expect((await send(`${base}/v1/convert`, { method: "POST", body: "a" })).status).toBe(401);
+  });
+});
+
 describe("gerar", () => {
   it("devolve o arquivo pronto", async () => {
     const response = await post("/v1/workbooks?filename=Relat%C3%B3rio", example);

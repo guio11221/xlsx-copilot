@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Icon } from "../icons/Icon.tsx";
 import type { MenuCommand, RecentFile } from "../../shared/desktop-api.ts";
 import type { Notice } from "../project/useProject.ts";
+import { ConvertPage } from "../convert/ConvertPage.tsx";
+import type { useConversions } from "../convert/useConversions.ts";
 import { createTemplates, type Template } from "./templates.ts";
 import { Thumbnail } from "./Thumbnail.tsx";
 import { formatWhen } from "./when.ts";
@@ -18,12 +20,14 @@ interface StartScreenProps {
   onCommand: (command: MenuCommand) => void;
   onTemplate: (spec: WorkbookSpec) => void;
   onRecent: (id: string) => void;
+  conversions: ReturnType<typeof useConversions>;
   onClose: () => void;
 }
 
 /** Tela inicial, que também é a guia Arquivo: modelos, arquivos recentes e o que fazer com o atual. */
-export function StartScreen({ hasDocument, canExport, notice, onCommand, onTemplate, onRecent, onClose }: StartScreenProps) {
+export function StartScreen({ hasDocument, canExport, notice, onCommand, onTemplate, onRecent, conversions, onClose }: StartScreenProps) {
   const [templates] = useState(() => createTemplates(new Date()));
+  const [page, setPage] = useState<"home" | "convert">("home");
   const [showsAll, setShowsAll] = useState(false);
   const content = useRef<HTMLElement>(null);
 
@@ -43,8 +47,9 @@ export function StartScreen({ hasDocument, canExport, notice, onCommand, onTempl
         <button type="button" className="back" aria-label="Voltar à planilha" title="Voltar à planilha (Esc)" onClick={onClose}>
           <Icon name="back" />
         </button>
-        <RailButton icon={<Icon name="home" />} label="Início" current onClick={() => content.current?.scrollTo({ top: 0 })} />
+        <RailButton icon={<Icon name="home" />} label="Início" current={page === "home"} onClick={() => setPage("home")} />
         <RailButton icon={<Icon name="open" />} label="Abrir" shortcut="Ctrl+O" onClick={() => onCommand("open")} />
+        <RailButton icon={<Icon name="convert" />} label="Converter" current={page === "convert"} onClick={() => setPage("convert")} />
         {hasDocument && (
           <>
             <hr />
@@ -68,20 +73,26 @@ export function StartScreen({ hasDocument, canExport, notice, onCommand, onTempl
             {notice.text}
           </p>
         )}
-        <section aria-labelledby="start-new">
-          <header>
-            <h2 id="start-new">Nova planilha</h2>
-            <button type="button" className="plain link" aria-expanded={showsAll} onClick={() => setShowsAll(!showsAll)}>
-              {showsAll ? "Mostrar menos" : "Todos os modelos"}
-            </button>
-          </header>
-          <div className="templates">
-            {(showsAll ? templates : templates.slice(0, SHOWN_TEMPLATES)).map((template) => (
-              <TemplateButton key={template.name} template={template} onPick={onTemplate} />
-            ))}
-          </div>
-        </section>
-        <RecentList onOpen={onRecent} onBrowse={() => onCommand("open")} />
+        {page === "convert" ? (
+          <ConvertPage items={conversions.items} onChoose={() => void conversions.choose()} onClear={conversions.clear} />
+        ) : (
+          <>
+            <section aria-labelledby="start-new">
+              <header>
+                <h2 id="start-new">Nova planilha</h2>
+                <button type="button" className="plain link" aria-expanded={showsAll} onClick={() => setShowsAll(!showsAll)}>
+                  {showsAll ? "Mostrar menos" : "Todos os modelos"}
+                </button>
+              </header>
+              <div className="templates">
+                {(showsAll ? templates : templates.slice(0, SHOWN_TEMPLATES)).map((template) => (
+                  <TemplateButton key={template.name} template={template} onPick={onTemplate} />
+                ))}
+              </div>
+            </section>
+            <RecentList onOpen={onRecent} onBrowse={() => onCommand("open")} />
+          </>
+        )}
       </main>
     </div>
   );

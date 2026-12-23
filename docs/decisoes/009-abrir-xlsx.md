@@ -39,4 +39,4 @@ A leitura roda na tela, que é isolada do disco. Há limites de 50 MB por arquiv
 - Uma área mesclada só é separada se estiver sobre outra ou for grande demais. O
   conteúdo que o arquivo guardar escondido sob uma mesclagem é avisado e não vem.
 - Só vêm as alturas de linha escolhidas à mão. As automáticas são refeitas.
-- Não abre `.xls` nem arquivos com senha.
+- Não abre arquivos com senha. Os outros formatos estão na [decisão 015](015-conversao.md).

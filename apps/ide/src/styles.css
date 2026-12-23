@@ -374,5 +374,16 @@ h2 { font-size: 13px; font-weight: 600; }
 .recent-kind, .recent-when { color: var(--ink-soft); }
 .file-icon { display: grid; justify-content: start; color: var(--sheet-header); }
 .file-icon.xlsx { color: var(--accent); }
+/* Conversão de arquivos. */
+.convert .choose { display: inline-flex; align-items: center; gap: 8px; height: 32px; margin: 12px 0 20px; }
+.convert > ul { margin-top: 8px; border-top: 1px solid #e8ebe9; }
+.convert > ul > li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: start; padding: 9px 8px; border-bottom: 1px solid #e8ebe9; }
+.convert-mark { padding-top: 1px; color: var(--accent); }
+.convert-mark.failed, .failed + div .convert-result { color: var(--danger); }
+.convert-name { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.convert-result, .convert li ul { color: var(--ink-soft); }
+.convert li ul { margin-top: 4px; }
+.convert li li { padding: 2px 0 2px 10px; border-left: 2px solid #e6d28a; }
+
 .recent .icon-button { color: var(--ink-soft); opacity: 0; }
 .recent li:hover .icon-button, .recent .icon-button:focus-visible, .recent .icon-button[aria-pressed="true"] { opacity: 1; }

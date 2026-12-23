@@ -1,8 +1,9 @@
-import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { basename, dirname, join } from "node:path";
 import type { WorkbookSpec } from "@xlsx-copilot/core";
-import { app, BrowserWindow, dialog, ipcMain, Menu, session, type FileFilter } from "electron";
-import { CHANNELS, type OpenResult, type SaveResult } from "../shared/desktop-api.ts";
-import { FileError, isExcelFile, projectName, readExcelFile, readProject, writeProject, writeSafely } from "./files.ts";
+import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell, type FileFilter } from "electron";
+import { CHANNELS, type ConversionFile, type Failed, type OpenResult, type SaveResult } from "../shared/desktop-api.ts";
+import { FileError, isSpreadsheet, projectName, readProject, readSpreadsheetFile, writeBeside, writeProject, writeSafely } from "./files.ts";
 import { createMenu } from "./menu.ts";
 import { RecentFiles } from "./recent.ts";
 import { openWithSplash } from "./splash.ts";
@@ -14,11 +15,13 @@ import { openWithSplash } from "./splash.ts";
 
 const UNTITLED = "Sem título";
 const PROJECT_FILES: FileFilter[] = [{ name: "Projeto do xlsx-copilot", extensions: ["json"] }];
-const OPENABLE_FILES: FileFilter[] = [
-  { name: "Planilhas e projetos", extensions: ["xlsx", "xlsm", "json"] },
-  { name: "Planilhas do Excel", extensions: ["xlsx", "xlsm"] },
-  ...PROJECT_FILES,
+const SPREADSHEETS: FileFilter[] = [
+  { name: "Planilhas do Excel", extensions: ["xlsx", "xlsm", "xlsb", "xls", "xltx", "xltm", "xlt"] },
+  { name: "Texto e páginas da Web", extensions: ["csv", "tsv", "txt", "htm", "html"] },
 ];
+const ALL_SPREADSHEETS = SPREADSHEETS.flatMap(({ extensions }) => extensions);
+const OPENABLE_FILES: FileFilter[] = [{ name: "Planilhas e projetos", extensions: [...ALL_SPREADSHEETS, "json"] }, ...SPREADSHEETS, ...PROJECT_FILES];
+const CONVERTIBLE_FILES: FileFilter[] = [{ name: "Todas as planilhas", extensions: ALL_SPREADSHEETS }, ...SPREADSHEETS];
 const EXCEL_FILES: FileFilter[] = [{ name: "Pasta de trabalho do Excel", extensions: ["xlsx"] }];
 
 /** Endereço do servidor de desenvolvimento. Nunca é aceito no aplicativo instalado. */
@@ -96,9 +99,9 @@ async function askPath(filters: FileFilter[], title: string): Promise<string | n
 }
 
 /** Transforma erros de arquivo em resultado. Os demais são defeitos e seguem adiante. */
-async function trySave(save: () => Promise<SaveResult>): Promise<SaveResult> {
+async function tryFile<Result>(action: () => Promise<Result>): Promise<Result | Failed> {
   try {
-    return await save();
+    return await action();
   } catch (error) {
     if (!(error instanceof FileError)) throw error;
     return { status: "failed", message: error.message };
@@ -108,8 +111,8 @@ async function trySave(save: () => Promise<SaveResult>): Promise<SaveResult> {
 /** Lê um arquivo escolhido pelo usuário, na janela do sistema ou na lista de recentes. */
 async function openPath(path: string): Promise<OpenResult> {
   try {
-    if (isExcelFile(path)) {
-      const bytes = await readExcelFile(path);
+    if (isSpreadsheet(path)) {
+      const bytes = await readSpreadsheetFile(path);
       pendingImport = path;
       return { status: "xlsx", name: projectName(path), bytes };
     }
@@ -141,7 +144,7 @@ ipcMain.handle(CHANNELS.pinRecent, (_event, id: string, pinned: boolean) => rece
 ipcMain.handle(CHANNELS.removeRecent, (_event, id: string) => recent.remove(id));
 
 ipcMain.handle(CHANNELS.save, (_event, spec: WorkbookSpec, { as }: { as: boolean }) =>
-  trySave(async () => {
+  tryFile<SaveResult>(async () => {
     const path = as || !projectPath ? await askPath(PROJECT_FILES, "Salvar projeto") : projectPath;
     if (!path) return { status: "canceled" };
     await writeProject(path, spec);
@@ -170,13 +173,44 @@ ipcMain.handle(CHANNELS.startNew, () => {
 });
 
 ipcMain.handle(CHANNELS.export, (_event, bytes: Uint8Array) =>
-  trySave(async () => {
+  tryFile<SaveResult>(async () => {
     const path = await askPath(EXCEL_FILES, "Exportar para Excel");
     if (!path) return { status: "canceled" };
     await writeSafely(path, bytes);
     return { status: "saved", name: projectName(path) };
   }),
 );
+
+/** Arquivos escolhidos para converter, e onde ficou cada resultado. A tela só conhece o `id`. */
+const conversions = new Map<string, { source: string; target?: string }>();
+
+ipcMain.handle(CHANNELS.chooseConversions, async (): Promise<ConversionFile[]> => {
+  const { filePaths } = await dialog.showOpenDialog(window, { title: "Converter para .xlsx", buttonLabel: "Converter", filters: CONVERTIBLE_FILES, properties: ["openFile", "multiSelections"] });
+  return filePaths.map((source) => {
+    const id = randomUUID();
+    conversions.set(id, { source });
+    return { id, name: projectName(source), fileName: basename(source), folder: dirname(source) };
+  });
+});
+
+ipcMain.handle(CHANNELS.readConversion, (_event, id: string) => tryFile(async () => ({ status: "read" as const, bytes: await readSpreadsheetFile(conversionOf(id).source) })));
+ipcMain.handle(CHANNELS.saveConversion, (_event, id: string, bytes: Uint8Array) =>
+  tryFile(async () => {
+    const conversion = conversionOf(id);
+    conversion.target = await writeBeside(conversion.source, bytes);
+    return { status: "saved" as const, fileName: basename(conversion.target) };
+  }),
+);
+ipcMain.on(CHANNELS.showConversion, (_event, id: string) => {
+  const { target } = conversionOf(id);
+  if (target) shell.showItemInFolder(target);
+});
+
+function conversionOf(id: string): { source: string; target?: string } {
+  const conversion = conversions.get(id);
+  if (!conversion) throw new FileError("Este arquivo não está mais na lista.");
+  return conversion;
+}
 
 ipcMain.handle(CHANNELS.askToSave, async () => {
   const { response } = await dialog.showMessageBox(window, {

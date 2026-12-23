@@ -97,6 +97,13 @@ const at20 = {
       <path className="soft" d="M10.5 17.5l.8-3 5.2-5.2 2.2 2.2-5.2 5.2z" />
     </>
   ),
+  convert: (
+    <>
+      <path d="M9.5 16.5h-7v-14h7v3" />
+      <path className="soft" d="M10.5 8.5h7v9h-7zM10.5 11.5h7M10.5 14.5h7M13.5 11.5v6" />
+      <path className="mark" d="M4.5 6.5h9M11 4l2.5 2.5" />
+    </>
+  ),
   exportFile: (
     <>
       <path d="M2.5 11.5v5h14v-5" />

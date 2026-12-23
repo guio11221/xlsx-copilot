@@ -3,6 +3,7 @@ import type { Problem } from "@xlsx-copilot/core";
 export type ErrorCode =
   | "INVALID_DOCUMENT"
   | "INVALID_REQUEST"
+  | "INVALID_FILE"
   | "UNAUTHORIZED"
   | "NOT_FOUND"
   | "BUSY"

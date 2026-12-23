@@ -2,7 +2,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { isExcelFile, projectName, readExcelFile, readProject, writeProject, writeSafely } from "../electron/files.ts";
+import { isSpreadsheet, projectName, readProject, readSpreadsheetFile, writeBeside, writeProject, writeSafely } from "../electron/files.ts";
 import { INITIAL_DOCUMENT } from "../src/document/initial.ts";
 
 let folder: string;
@@ -45,7 +45,16 @@ it("mantém o arquivo anterior quando a gravação falha", async () => {
 it("entrega a planilha do Excel sem interpretá-la", async () => {
   const path = join(folder, "Contas.XLSX");
   await writeFile(path, new Uint8Array([1, 2, 3]));
-  expect([isExcelFile(path), isExcelFile("a.xlsx.json")]).toEqual([true, false]);
-  expect(await readExcelFile(path)).toEqual(new Uint8Array([1, 2, 3]));
-  await expect(readExcelFile(join(folder, "b.xlsx"))).rejects.toThrow(/não existe mais/);
+  expect([path, "a.xls", "b.XLSB", "c.csv", "a.xlsx.json", "xls"].map(isSpreadsheet)).toEqual([true, true, true, true, false, false]);
+  expect(await readSpreadsheetFile(path)).toEqual(new Uint8Array([1, 2, 3]));
+  await expect(readSpreadsheetFile(join(folder, "b.xlsx"))).rejects.toThrow(/não existe mais/);
+});
+
+it("grava ao lado sem passar por cima de nada", async () => {
+  const source = join(folder, "Vendas.2025.xls");
+  await writeFile(join(folder, "Vendas.2025.xlsx"), "já existia");
+  expect(await writeBeside(source, new Uint8Array([1]))).toBe(join(folder, "Vendas.2025 (2).xlsx"));
+  expect(await writeBeside(source, new Uint8Array([2]))).toBe(join(folder, "Vendas.2025 (3).xlsx"));
+  expect(await readFile(join(folder, "Vendas.2025.xlsx"), "utf8")).toBe("já existia");
+  expect(await readdir(folder)).toHaveLength(3);
 });

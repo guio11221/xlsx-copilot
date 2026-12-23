@@ -127,7 +127,7 @@ export function useProject({ spec, onLoad, onUndo, onRedo, onNotice: setNotice, 
             }
             if (result.status === "xlsx") {
               setNotice({ kind: "info", text: `Abrindo ${result.name}…` });
-              const read = await openXlsx(result.bytes);
+              const read = await openXlsx(result.bytes, result.name);
               if (read.ok) {
                 await window.desktop.finishImport();
                 load(read.spec);

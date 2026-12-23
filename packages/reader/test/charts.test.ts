@@ -2,7 +2,7 @@ import { compileWorkbook, type WorkbookInput } from "@xlsx-copilot/core";
 import { writeXlsx } from "@xlsx-copilot/writer";
 import { createZip, openZip } from "@xlsx-copilot/zip";
 import { describe, expect, it } from "vitest";
-import { readXlsx } from "../src/index.ts";
+import { readSpreadsheet } from "../src/index.ts";
 import { parseTree } from "../src/xml.ts";
 
 type ChartInput = NonNullable<WorkbookInput["sheets"][number]["charts"]>[number];
@@ -20,7 +20,7 @@ async function write(charts: ChartInput[], others: WorkbookInput["sheets"] = [])
 /** Grava, troca partes do XML e lê de novo. */
 async function reread(charts: ChartInput[], change: (path: string, xml: string) => string = (_, xml) => xml) {
   const files = await Promise.all(openZip(await write(charts)).map(async ({ path, text }) => ({ path, content: change(path, await text()) })));
-  const { spec, losses } = await readXlsx(await createZip(files));
+  const { spec, losses } = await readSpreadsheet(await createZip(files));
   return { charts: spec.sheets[0]!.charts ?? [], losses: losses.map(({ code }) => code) };
 }
 const inChart = (change: (xml: string) => string) => (path: string, xml: string) => (path.includes("/charts/") ? change(xml) : xml);
@@ -49,7 +49,7 @@ describe("gráficos em arquivos", () => {
 
   it("cita a outra aba pelo nome", async () => {
     const bytes = await write([], [{ name: "Painel", charts: [{ id: "chart1", type: "line", at: "A1", categories: "'Dados de maio'!A2:A4", series: [{ values: "'Dados de maio'!B2:B4" }] }] }]);
-    const { spec } = await readXlsx(bytes);
+    const { spec } = await readSpreadsheet(bytes);
     expect(spec.sheets[1]!.charts![0]).toMatchObject({ categories: "'Dados de maio'!A2:A4", series: [{ name: "Série 1", values: "'Dados de maio'!B2:B4" }] });
   });
 

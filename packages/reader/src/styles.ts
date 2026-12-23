@@ -10,10 +10,10 @@ export interface ReadStyle {
   isSimplified: boolean;
 }
 
-const DEFAULT_FONT_SIZE = 11;
-const DEFAULT_FONT = "Calibri";
+export const DEFAULT_FONT_SIZE = 11;
+export const DEFAULT_FONT = "Calibri";
 /** O mesmo que o formato do documento aceita. Um nome estranho fica de fora. */
-const FONT_NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,30}$/u;
+export const FONT_NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,30}$/u;
 const HORIZONTAL: Record<string, CellStyle["align"]> = { left: "left", center: "center", centerContinuous: "center", right: "right" };
 // Embaixo é o padrão do Excel, e por isso não precisa ser guardado.
 const VERTICAL: Record<string, CellStyle["verticalAlign"]> = { top: "top", center: "middle" };
@@ -106,7 +106,7 @@ const INDEXED = (
   "003366 339966 003300 333300 993300 993366 333399 333333"
 ).split(" ");
 
-function readColor({ rgb, theme: themeIndex, indexed, tint }: Attributes, theme: readonly string[]): string | undefined {
+export function readColor({ rgb, theme: themeIndex, indexed, tint }: Attributes, theme: readonly string[]): string | undefined {
   let color: string | undefined;
   if (rgb !== undefined) color = rgb.slice(-6);
   else if (themeIndex !== undefined) color = theme[Number(themeIndex)];

@@ -7,6 +7,8 @@ export interface Request {
   query: URLSearchParams;
   /** Lê o corpo, que precisa ser JSON. @throws {ApiError} */
   json(): Promise<unknown>;
+  /** Lê o corpo como ele veio, de qualquer tipo. @throws {ApiError} */
+  bytes(): Promise<Uint8Array>;
 }
 
 /** O que uma rota devolve. Bytes vão como estão, e o resto vira JSON. */
@@ -47,7 +49,7 @@ export function createHttpServer({ routes, maxBodyBytes, log }: HttpOptions): Ht
     const method = request.method === "HEAD" ? "GET" : request.method;
     const route = routes.find((candidate) => candidate.method === method && candidate.path === path);
     if (!route) throw new ApiError(404, "NOT_FOUND", "Este endereço não existe.");
-    return route.handle({ headers: request.headers, query, json: () => readJson(request, maxBodyBytes) });
+    return route.handle({ headers: request.headers, query, json: () => readJson(request, maxBodyBytes), bytes: () => readBody(request, maxBodyBytes) });
   };
 
   const server = createServer((request, response) => {

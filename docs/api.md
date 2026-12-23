@@ -7,16 +7,41 @@ neste computador e sem chave.
 |---|---|
 | `POST /v1/workbooks` | Recebe o documento e devolve o `.xlsx` |
 | `POST /v1/workbooks/validate` | Devolve `{ valid, problems, truncated }` |
+| `POST /v1/convert` | Recebe `.xls`, `.xlsb`, `.csv` e outros e devolve o `.xlsx` |
+| `POST /v1/convert/report` | Devolve só o que mudaria na conversão |
+| `POST /v1/convert/document` | Devolve a planilha como WorkbookSpec em JSON, com o relatório |
 | `GET /v1/schema` | Devolve o formato do documento em JSON Schema |
 | `GET /health` | Diz se o servidor está no ar. Não pede chave |
 
-O corpo é o WorkbookSpec em JSON, o mesmo formato do projeto salvo pelo
+Em `/v1/workbooks`, o corpo é o WorkbookSpec em JSON, o mesmo formato do projeto salvo pelo
 aplicativo. O nome do arquivo pode ser informado em `?filename=`.
 
 ```sh
 curl http://127.0.0.1:3000/v1/workbooks?filename=vendas \
   -H "Content-Type: application/json" --data-binary @exemplos/vendas.json -o vendas.xlsx
 ```
+
+## Converter arquivos
+
+O corpo é o próprio arquivo, sem formulário. O formato é reconhecido pelo conteúdo.
+
+```sh
+curl "http://127.0.0.1:3000/v1/convert?filename=vendas.xls" --data-binary @vendas.xls -o vendas.xlsx
+```
+
+O cabeçalho `X-Conversion-Differences` resume o que mudou (`chart=1, time=12`) ou diz
+`none`. O relatório completo traz a mensagem e as primeiras células de cada diferença:
+
+```json
+{
+  "sheets": ["Vendas"], "cells": 1200, "formulas": 84,
+  "differences": [
+    { "code": "time", "count": 12, "message": "12 células com hora: …", "cells": [{ "sheet": "Vendas", "cell": "B2" }] }
+  ]
+}
+```
+
+O `document` de `/v1/convert/document` pode ser alterado e enviado a `/v1/workbooks`.
 
 ## Usar um modelo do aplicativo
 
@@ -115,6 +140,7 @@ nos programas; a mensagem pode mudar.
 | 401 | `UNAUTHORIZED` | Faltou a chave, ou ela está errada |
 | 404 | `NOT_FOUND` | O endereço não existe |
 | 413 | `TOO_LARGE` | Corpo grande demais ou memória esgotada |
+| 422 | `INVALID_FILE` | O arquivo a converter não dá para ler. A mensagem diz por quê |
 | 422 | `INVALID_DOCUMENT` | O documento tem problemas, listados em `problems` |
 | 503 | `BUSY` | Fila cheia. Tente de novo após `Retry-After` segundos |
 | 503 | `TIMEOUT` | A geração demorou demais |

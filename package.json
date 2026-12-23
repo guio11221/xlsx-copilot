@@ -18,7 +18,8 @@
     "start": "npm run start -w @xlsx-copilot/ide",
     "instalador": "npm run installer -w @xlsx-copilot/ide",
     "api": "npm start -w @xlsx-copilot/api",
-    "gerar": "node scripts/gerar.ts"
+    "gerar": "node scripts/gerar.ts",
+    "converter": "node scripts/converter.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
