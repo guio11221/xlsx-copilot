@@ -1,6 +1,9 @@
 import { formatAddress, isSameSheet, previewWorkbook, printSheetPrefix, type Position, type WorkbookSpec } from "@xlsx-copilot/core";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { MenuCommand } from "../shared/desktop-api.ts";
+import { createChartActions, type CopiedChart } from "./chart/chart-actions.ts";
+import { ChartMenu } from "./chart/ChartMenu.tsx";
+import { findChartReferences } from "./chart/references.ts";
 import type { Look } from "./document/clip.ts";
 import { useDocument } from "./document/useDocument.ts";
 import { EditorInput } from "./editing/EditorInput.tsx";
@@ -49,6 +52,11 @@ export function App() {
   /** Cada aba lembra a própria seleção. */
   const [selections, setSelections] = useState<Record<number, Selection>>({});
   const [copied, setCopied] = useState<Copied | null>(null);
+  /** Conta os documentos abertos, para cada um começar com a grade no topo, e não na rolagem do anterior. */
+  const [opened, setOpened] = useState(0);
+  /** O gráfico selecionado. Um novo precisa aparecer na tela. */
+  const [chosenChart, setChosenChart] = useState<{ sheet: number; id: string; isNew: boolean } | null>(null);
+  const [copiedChart, setCopiedChart] = useState<CopiedChart | null>(null);
   const [view, setView] = useState({ gridlines: true, panel: false, problems: false });
   const [findBar, setFindBar] = useState<"closed" | "find" | "replace">("closed");
   /** O pincel ligado: a aparência copiada e a seleção de onde ela veio. */
@@ -78,7 +86,10 @@ export function App() {
   const { active, area } = selection;
 
   const select = useCallback(
-    (next: Selection) => setSelections((all) => ({ ...all, [sheetIndex]: next })),
+    (next: Selection) => {
+      setChosenChart(null);
+      setSelections((all) => ({ ...all, [sheetIndex]: next }));
+    },
     [sheetIndex],
   );
   const focusGrid = useCallback(() => cellInput.current?.focus({ preventScroll: true }), []);
@@ -91,6 +102,12 @@ export function App() {
   const actions = createSheetActions({
     spec, sheetIndex, sheets: preview.sheets, cells, selection, copied, editor, run,
     onSelect: select, onCopied: setCopied, onError: reportError, onInfo: inform,
+  });
+  const selectedChart = chosenChart?.sheet === sheetIndex ? chosenChart.id : null;
+  const charts = createChartActions({
+    spec, sheetIndex, sheets: preview.sheets, selected: selectedChart, actions, ready: () => editor.commit(), run,
+    onSelect: (id, isNew = false) => setChosenChart(id === null ? null : { sheet: sheetIndex, id, isNew }),
+    onError: reportError,
   });
   useLayoutEffect(() => {
     writeText.current = (text) => {
@@ -112,9 +129,12 @@ export function App() {
   const loadProject = useCallback(
     (next: WorkbookSpec) => {
       load(next);
+      setOpened((count) => count + 1);
       setSheet(0);
       setSelections({});
       setCopied(null);
+      setChosenChart(null);
+      setCopiedChart(null);
       setImported(null);
       setStart("closed");
     },
@@ -149,7 +169,7 @@ export function App() {
   const { latest: latestEditing } = editor;
   useEffect(() => {
     if (!latestEditing.current && start === "closed") focusGrid();
-  }, [focusGrid, latestEditing, shownIndex, start]);
+  }, [focusGrid, latestEditing, opened, shownIndex, start]);
   // Um aviso some sozinho; um erro também, mas dá tempo de ler.
   useEffect(() => {
     if (!notice) return;
@@ -165,12 +185,13 @@ export function App() {
     () =>
       editing
         ? findReferences(editing.text).filter(({ sheet: name }) => (name === null ? !isPeeking : isSameSheet(name, sheetNames[shownIndex]!)))
-        : [],
-    [editing, isPeeking, sheetNames, shownIndex],
+        : findChartReferences(preview.sheets[sheetIndex]!.charts.find(({ id }) => id === selectedChart), sheetNames[shownIndex]!),
+    [editing, isPeeking, sheetNames, shownIndex, preview, sheetIndex, selectedChart],
   );
 
   const startEditing = (field: EditorField = "cell") => {
     const text = actions.editTextAt(active);
+    setChosenChart(null);
     setPeeked(null);
     editor.start(text, text, "edit", field);
     editor.placeCaret(text.length);
@@ -178,6 +199,7 @@ export function App() {
   const startTyping = (field: EditorField) => (text: string, caret: number) => {
     setHighlighted(0);
     setNotice(null);
+    setChosenChart(null);
     setPeeked(null);
     editor.start(text, actions.editTextAt(active), field === "cell" ? "enter" : "edit", field);
     editor.moveCaret(caret);
@@ -274,6 +296,18 @@ export function App() {
   };
   const pointedAt = useRef<Position>(active);
 
+  /** Teclas com um gráfico selecionado. As outras valem para a planilha. */
+  const onChartKey = (event: KeyboardEvent): boolean => {
+    const ctrl = event.ctrlKey || event.metaKey;
+    const arrow = ARROWS[event.key];
+    if (arrow && !ctrl && !event.altKey) return (charts.nudge(arrow[0], arrow[1]), true);
+    if (event.key === "Delete" || event.key === "Backspace") return (charts.remove(), true);
+    if (event.key === "Escape") return (setChosenChart(null), true);
+    if (event.key === "Enter") return (setView({ ...view, panel: true }), true);
+    if (ctrl && event.key.toLowerCase() === "d") return (charts.duplicate(), true);
+    return false;
+  };
+
   /** Teclas com a célula só selecionada. */
   const onSelectionKey = (event: KeyboardEvent): boolean => {
     const { key, shiftKey } = event;
@@ -365,7 +399,8 @@ export function App() {
     if (event.nativeEvent.isComposing) return;
     // Enquanto edita, Ctrl+Z desfaz a digitação, e não o documento.
     if (editor.latest.current && event.ctrlKey && /^[zy]$/i.test(event.key)) return event.stopPropagation();
-    if (editor.latest.current ? onEditingKey(event) : onSelectionKey(event)) event.preventDefault();
+    const isHandled = editor.latest.current ? onEditingKey(event) : (charts.current !== null && onChartKey(event)) || onSelectionKey(event);
+    if (isHandled) event.preventDefault();
   };
 
   const onWindowKey = useEffectEvent((event: globalThis.KeyboardEvent) => {
@@ -425,7 +460,19 @@ export function App() {
     if (!editor.commit() || !run(command)) return;
     setSelections({});
     setCopied(null);
+    setChosenChart(null);
+    setCopiedChart(null);
     setSheet(Math.max(next, 0));
+  };
+  /** Leva a seleção, ou o gráfico selecionado, para a área de transferência. */
+  const copyToClipboard = (clipboard: DataTransfer, cut: boolean) => {
+    const chart = charts.copy(cut);
+    if (chart) {
+      setCopied(null);
+      setCopiedChart(chart);
+    }
+    const text = chart ? chart.text : actions.copy(cut);
+    if (text !== null) clipboard.setData("text/plain", text);
   };
   const editClipboard = (action: "cut" | "copy" | "paste") => {
     focusGrid();
@@ -451,6 +498,7 @@ export function App() {
         <TitleBar name={name} unsaved={unsaved} canUndo={canUndo} canRedo={canRedo} onSave={() => void execute("save")} onUndo={undo} onRedo={redo} />
         <Ribbon
           actions={actions}
+          charts={charts}
           onFile={() => editor.commit() && setStart("open")}
           onExport={() => void execute("export")}
           canExport={problems.length === 0}
@@ -524,7 +572,7 @@ export function App() {
             />
           )}
           <Grid
-            key={shownIndex}
+            key={`${opened}:${shownIndex}`}
             sheet={shown}
             cells={shownCells}
             metrics={metrics}
@@ -552,6 +600,19 @@ export function App() {
             onResizeRows={isPeeking ? ignore : actions.resizeRows}
             onContextMenu={isPeeking ? ignore : setMenu}
             onZoom={(direction) => changeZoom(zoom + direction * ZOOM.step)}
+            charts={{
+              selected: isPeeking ? null : selectedChart,
+              revealed: chosenChart?.isNew ? selectedChart : null,
+              onSelect: (id) => {
+                const done = editor.commit();
+                if (done) focusGrid();
+                if (!done || isPeeking) return false;
+                setChosenChart({ sheet: sheetIndex, id, isNew: false });
+                return true;
+              },
+              onPlace: charts.place,
+              onOpen: () => setView({ ...view, panel: true }),
+            }}
             copied={copied?.sheet === shownIndex ? copied.area : null}
             references={references}
             problemCells={problemCells}
@@ -580,20 +641,20 @@ export function App() {
                   onCopy={(event) => {
                     if (editing) return;
                     event.preventDefault();
-                    const text = actions.copy(false);
-                    if (text !== null) event.clipboardData.setData("text/plain", text);
+                    copyToClipboard(event.clipboardData, false);
                   }}
                   onCut={(event) => {
                     if (editing) return;
                     event.preventDefault();
-                    const text = actions.copy(true);
-                    if (text !== null) event.clipboardData.setData("text/plain", text);
+                    copyToClipboard(event.clipboardData, true);
                   }}
                   onPaste={(event) => {
                     // Em edição, o texto entra no ponto do cursor, como em qualquer campo.
                     if (editing) return;
                     event.preventDefault();
-                    actions.paste(event.clipboardData.getData("text/plain"));
+                    const text = event.clipboardData.getData("text/plain");
+                    if (copiedChart?.text === text) charts.paste(copiedChart, formatAddress(active));
+                    else actions.paste(text);
                   }}
                   wrap={wraps ? "soft" : "off"}
                   style={{
@@ -616,6 +677,7 @@ export function App() {
               sheetIndex={sheetIndex}
               sheet={current}
               target={target}
+              charts={charts}
               cell={active}
               problems={problems}
               run={run}
@@ -643,7 +705,10 @@ export function App() {
           problemSheets={new Set(problems.map(({ location }) => location.sheet))}
           onSelect={selectSheet}
           onAdd={addSheet}
-          onRename={(index, newName) => editor.commit() && run({ type: "renameSheet", sheet: index, name: newName })}
+          onRename={(index, newName) => {
+            // O gráfico copiado cita a aba pelo nome antigo.
+            if (editor.commit() && run({ type: "renameSheet", sheet: index, name: newName })) setCopiedChart(null);
+          }}
           onDuplicate={(index) => changeSheets({ type: "duplicateSheet", sheet: index }, index + 1)}
           onMove={(index, to) => changeSheets({ type: "moveSheet", sheet: index, to }, to)}
           onRemove={(index) => changeSheets({ type: "removeSheet", sheet: index }, index - 1)}
@@ -670,7 +735,19 @@ export function App() {
             anchor={editing.field === "cell" ? getCellInput : getBarInput}
           />
         )}
-        {menu && (
+        {menu && charts.current && (
+          <ChartMenu
+            anchor={menu}
+            charts={charts}
+            onEdit={editClipboard}
+            onProperties={() => setView({ ...view, panel: true })}
+            onClose={() => {
+              setMenu(null);
+              focusGrid();
+            }}
+          />
+        )}
+        {menu && !charts.current && (
           <ContextMenu
             anchor={menu}
             actions={actions}

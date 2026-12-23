@@ -4,5 +4,5 @@
   "private": true,
   "type": "module",
   "exports": "./src/index.ts",
-  "dependencies": { "@xlsx-copilot/core": "*", "exceljs": "^4.4.0" }
+  "dependencies": { "@xlsx-copilot/core": "*", "exceljs": "^4.4.0", "jszip": "^3.10.2" }
 }

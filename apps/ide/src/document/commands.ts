@@ -16,6 +16,7 @@ import {
   type WorkbookSpec,
 } from "@xlsx-copilot/core";
 import { deleteBlock, tableIdOf, withPosition, type BlockPosition } from "./blocks.ts";
+import { editCharts, mapChartRanges, type ChartCommand } from "./charts.ts";
 import type { ClipCell, Look } from "./clip.ts";
 import { EditError } from "./edit-error.ts";
 import { SheetEditor, type Axis } from "./sheet-editor.ts";
@@ -32,7 +33,7 @@ export interface BlockRef {
  * Todas as edições possíveis. Nenhum componente altera o documento por fora
  * daqui: é isso que torna o desfazer confiável e permite testar sem tela.
  */
-export type Command = SheetCommand | GridCommand | BlockCommand | TableCommand;
+export type Command = SheetCommand | GridCommand | ChartCommand | BlockCommand | TableCommand;
 
 type SheetCommand =
   | { type: "renameSheet"; sheet: number; name: string }
@@ -164,6 +165,14 @@ export function applyCommand(spec: WorkbookSpec, command: Command): WorkbookSpec
     case "moveTableColumn":
     case "reorderTableRows":
       return editSheet(spec, command.sheet, (editor) => editGrid(editor, command));
+    case "addChart":
+    case "setChart":
+    case "removeChart": {
+      const sheet = sheets[command.sheet]!;
+      const { charts: before = [], ...rest } = sheet;
+      const charts = editCharts(before, command);
+      return charts === before ? spec : { ...spec, sheets: sheets.with(command.sheet, { ...rest, ...(charts.length > 0 && { charts }) }) };
+    }
     default: {
       const sheet = sheets[command.sheet]!;
       const blocks = editBlocks(sheet.blocks, command);
@@ -195,7 +204,7 @@ function renameReferences(spec: WorkbookSpec, from: string, to: string | null): 
   return editFormulas(spec, (formula) => (formula.includes("!") ? renameSheetInFormula(formula, from, to) : formula));
 }
 
-/** Troca as fórmulas livres do documento inteiro, reaproveitando as abas que não mudarem. */
+/** Troca as fórmulas livres e os intervalos dos gráficos do documento inteiro, reaproveitando as abas que não mudarem. */
 function editFormulas(spec: WorkbookSpec, edit: (formula: string, sheet: SheetSpec, index: number) => string): WorkbookSpec {
   let changed = false;
   const sheets = spec.sheets.map((sheet, index) => {
@@ -205,9 +214,12 @@ function editFormulas(spec: WorkbookSpec, edit: (formula: string, sheet: SheetSp
       const formula = edit(cell.formula, sheet, index);
       if (formula !== cell.formula) edited[address] = { ...cell, formula };
     }
-    if (Object.keys(edited).length === 0) return sheet;
+    const charts = sheet.charts?.map((chart) => mapChartRanges(chart, (range) => edit(range, sheet, index)));
+    const hasCells = Object.keys(edited).length > 0;
+    const hasCharts = charts?.some((chart, position) => chart !== sheet.charts![position]) ?? false;
+    if (!hasCells && !hasCharts) return sheet;
     changed = true;
-    return { ...sheet, cells: { ...sheet.cells, ...edited } };
+    return { ...sheet, ...(hasCells && { cells: { ...sheet.cells, ...edited } }), ...(hasCharts && { charts: charts! }) };
   });
   return changed ? { ...spec, sheets } : spec;
 }

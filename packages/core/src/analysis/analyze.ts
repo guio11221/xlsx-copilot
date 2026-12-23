@@ -6,6 +6,7 @@ import { printFormula } from "../formula/print.ts";
 import type { ProblemList } from "../problem-list.ts";
 import { layoutSheet, tableRowCount, type Placement } from "./layout.ts";
 import { analyzeCells, createSheetFinder, sortFormulas, type AnalyzedCell, type SheetFinder } from "./cells.ts";
+import { analyzeCharts, type AnalyzedChart } from "./charts.ts";
 import { analyzeMerges } from "./merges.ts";
 import { checkSheetNames } from "./sheet-names.ts";
 import { resolveSummary, type SummaryTarget } from "./summary.ts";
@@ -25,6 +26,7 @@ export interface AnalyzedSheet {
   rowHeights: Map<number, number>;
   merges: Area[];
   frozen: { rows: number; cols: number };
+  charts: AnalyzedChart[];
 }
 
 export interface AnalyzedWorkbook {
@@ -42,6 +44,7 @@ export function analyzeWorkbook(spec: WorkbookSpec, problems: ProblemList): Anal
   checkSheetNames(spec, problems);
   const findSheet = createSheetFinder(spec);
   const formulaCells: AnalyzedCell[] = [];
+  const chartPoints = { total: 0 };
 
   const sheets = spec.sheets.map((sheet, sheetIndex) => {
     const sheetPath = ["sheets", sheetIndex];
@@ -106,8 +109,9 @@ export function analyzeWorkbook(spec: WorkbookSpec, problems: ProblemList): Anal
 
     const { cells, formulas: found } = analyzeCells(sheet, sheetIndex, placements, sheetPath, findSheet, problems);
     for (const cell of found) formulaCells.push(cell);
+    const charts = analyzeCharts(sheet.charts ?? [], sheetIndex, sheetPath, findSheet, chartPoints, problems);
     const frozen = sheet.frozen ?? { rows: 0, cols: 0 };
-    return { name: sheet.name, formulas, targets, placements, cells, columnWidths, rowHeights, merges, frozen };
+    return { name: sheet.name, formulas, targets, placements, cells, columnWidths, rowHeights, merges, frozen, charts };
   });
   return { sheets, formulas: sortFormulas(formulaCells, spec, findSheet, problems), findSheet };
 }

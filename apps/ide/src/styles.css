@@ -74,7 +74,7 @@ button:disabled { color: var(--ink-disabled); }
 .tool.large > span { padding: 0; }
 .tool .chevron { flex: none; margin-left: -2px; color: var(--ink-soft); }
 /* Em uma janela estreita, os nomes saem para todos os botões continuarem à vista. */
-@media (max-width: 1090px) { .ribbon-panel.home .tool.small > span:not(.color-icon) { display: none; } }
+@media (max-width: 1090px) { .ribbon-panel.home-tab .tool.small > span:not(.color-icon) { display: none; } }
 .color-icon { position: relative; display: grid; }
 .color-icon i { position: absolute; right: 1px; bottom: 0; left: 1px; height: 4px; border: 1px solid #fff; outline: 1px solid #c4cac7; }
 .ribbon select { width: 54px; height: 24px; padding: 0 2px; background: #fff; border: 1px solid #b4bbb7; border-radius: 2px; }
@@ -181,6 +181,30 @@ button:disabled { color: var(--ink-disabled); }
 .fill-preview { z-index: 3; border: 2px dashed var(--selection); }
 .fill-handle { z-index: 5; width: 8px; height: 8px; background: var(--selection); border: 1px solid #fff; cursor: crosshair; pointer-events: auto; }
 .filling { cursor: crosshair; }
+
+/* Gráficos sobre a planilha */
+.chart { position: absolute; z-index: 6; background: #fff; outline: 1px solid var(--line); cursor: move; }
+.chart:hover { outline-color: #9aa39e; }
+.chart.selected { z-index: 7; outline: 2px solid var(--selection); }
+.chart.dragging { opacity: 0.85; }
+.chart svg { display: block; }
+.thumbnail .chart { cursor: inherit; pointer-events: none; }
+.chart-handle { position: absolute; width: 9px; height: 9px; margin: -5px; background: #fff; border: 1px solid var(--selection); }
+.chart-handle.n, .chart-handle.s { left: 50%; cursor: ns-resize; }
+.chart-handle.e, .chart-handle.w { top: 50%; cursor: ew-resize; }
+.chart-handle.ne, .chart-handle.sw { cursor: nesw-resize; }
+.chart-handle.nw, .chart-handle.se { cursor: nwse-resize; }
+.chart-handle:is(.n, .ne, .nw) { top: 0; }
+.chart-handle:is(.s, .se, .sw) { top: 100%; }
+.chart-handle:is(.w, .nw, .sw) { left: 0; }
+.chart-handle:is(.e, .ne, .se) { left: 100%; }
+.chart-tip { position: absolute; z-index: 1; display: grid; gap: 2px; width: max-content; padding: 6px 8px; background: #fff; border: 1px solid #b4bbb7; box-shadow: 0 2px 6px rgb(0 0 0 / 0.16); transform: translateY(-50%); pointer-events: none; }
+.chart-tip > span { display: flex; align-items: center; gap: 6px; }
+.chart-tip i { flex: none; width: 9px; height: 9px; }
+.chart-tip span span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-soft); }
+.chart-tip b { margin-left: auto; padding-left: 10px; font-weight: 600; white-space: nowrap; }
+.with-chart .selection-fill { display: none; }
+.with-chart .selection-border { border-color: #9aa39e; }
 .painting .grid { cursor: copy; }
 
 .cell-input {
@@ -261,6 +285,14 @@ h2 { font-size: 13px; font-weight: 600; }
 .code { font-family: Consolas, ui-monospace, monospace; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: -4px 0 12px; }
 .chips button { padding: 1px 6px; }
+.chart-fields fieldset { position: relative; margin: 0 0 12px; padding: 8px 10px 0; border: 1px solid var(--line); }
+.chart-fields fieldset.ignored { opacity: 0.6; }
+.chart-fields legend { max-width: 150px; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.chart-fields fieldset > .tool { position: absolute; top: -2px; right: 32px; }
+.chart-fields fieldset > .icon-button { position: absolute; top: -2px; right: 6px; }
+.chart-fields .actions button { display: flex; align-items: center; gap: 6px; }
+.chart-color { width: 16px; height: 16px; border: 1px solid rgb(0 0 0 / 0.18); }
+.check { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; }
 .actions { display: grid; gap: 4px; margin-bottom: 20px; }
 .actions button { text-align: left; }
 

@@ -11,6 +11,8 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { ChartLayer, type ChartEvents } from "../chart/ChartLayer.tsx";
+import { boxOfChart } from "../chart/place.ts";
 import type { HighlightedReference } from "../editing/references.ts";
 import type { Axis } from "./axis.ts";
 import { CellLayer, type View } from "./CellLayer.tsx";
@@ -49,6 +51,8 @@ interface GridProps {
   onResizeRows: (rows: number[], height: number | null) => void;
   onContextMenu: (point: { x: number; y: number }) => void;
   onZoom: (direction: 1 | -1) => void;
+  /** O que fazer com os gráficos. Quem os desenha e arrasta é a própria camada deles. */
+  charts: ChartEvents;
   /** Área copiada, com o contorno tracejado. */
   copied: Area | null;
   references: readonly HighlightedReference[];
@@ -89,9 +93,10 @@ export function Grid(props: GridProps) {
   // A área rolável cresce conforme o uso, como no Excel: com um milhão de
   // linhas desde o início, a barra de rolagem não serviria para nada.
   const { head, active, area } = selection;
+  const chartBoxes = useMemo(() => sheet.charts.map((chart) => boxOfChart(chart, metrics)), [sheet.charts, metrics]);
   const extent = {
-    row: Math.min(Math.max(cells.used.bottom + 60, rows.at(scroll.top + scroll.height) + 40, active.row + 20, head.row + 20), EXCEL.maxRows),
-    col: Math.min(Math.max(cells.used.right + 12, cols.at(scroll.left + scroll.width) + 8, active.col + 4, head.col + 4), EXCEL.maxColumns),
+    row: Math.min(Math.max(rows.at(Math.max(0, ...chartBoxes.map(({ top, height }) => top + height))) + 4, cells.used.bottom + 60, rows.at(scroll.top + scroll.height) + 40, active.row + 20, head.row + 20), EXCEL.maxRows),
+    col: Math.min(Math.max(cols.at(Math.max(0, ...chartBoxes.map(({ left, width }) => left + width))) + 2, cells.used.right + 12, cols.at(scroll.left + scroll.width) + 8, active.col + 4, head.col + 4), EXCEL.maxColumns),
   };
 
   // Painéis congelados: as primeiras linhas e colunas, em pixels.
@@ -134,6 +139,23 @@ export function Grid(props: GridProps) {
     // Só ao mover a seleção: mudar o zoom ou uma largura não deve rolar a tela.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [head.row, head.col, wholeColumns, wholeRows]);
+
+  const { revealed } = props.charts;
+  useLayoutEffect(() => {
+    const box = chartBoxes[sheet.charts.findIndex(({ id }) => id === revealed)];
+    if (!box) return;
+    const element = scroller.current!;
+    const margin = 20;
+    // Se não couber inteiro, o canto de cima, à esquerda, é o que deve aparecer.
+    const place = (start: number, size: number, current: number, visible: number, frozen: number) =>
+      Math.max(Math.min(Math.max(current, start + size + margin - visible), start - margin - frozen), 0);
+    element.scrollTo({
+      top: place(box.top, box.height, element.scrollTop, element.clientHeight - HEADER_HEIGHT, frozenHeight),
+      left: place(box.left, box.width, element.scrollLeft, element.clientWidth - ROW_HEADER_WIDTH, frozenWidth),
+    });
+    // Só quando ele é criado: arrastá-lo depois não deve rolar a tela.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealed]);
 
   const positionAt = (x: number, y: number): Position => {
     const element = scroller.current!;
@@ -375,7 +397,13 @@ export function Grid(props: GridProps) {
           </svg>
         )}
         {drag?.kind === "fill" && drag.target && <div className="fill-preview" style={boxOf(drag.target, view)} />}
-        {!wholeColumns && !wholeRows && area.bottom <= view.lastRow && area.right <= view.lastCol && isInPane({ row: area.bottom, col: area.right }) && (
+        <ChartLayer
+          charts={sheet.charts}
+          metrics={metrics}
+          visible={{ left: cols.startOf(view.firstCol), top: rows.startOf(view.firstRow), right: cols.endOf(view.lastCol), bottom: rows.endOf(view.lastRow) }}
+          events={props.charts}
+        />
+        {!props.charts.selected && !wholeColumns && !wholeRows && area.bottom <= view.lastRow && area.right <= view.lastCol && isInPane({ row: area.bottom, col: area.right }) && (
           <div className="fill-handle" style={{ left: cols.endOf(area.right) - 4, top: rows.endOf(area.bottom) - 4 }} />
         )}
       </>
@@ -392,7 +420,7 @@ export function Grid(props: GridProps) {
 
   return (
     <div
-      className={`grid${drag?.kind === "fill" ? " filling" : ""}`}
+      className={`grid${drag?.kind === "fill" ? " filling" : ""}${props.charts.selected ? " with-chart" : ""}`}
       ref={scroller}
       role="grid"
       aria-label={`Aba ${sheet.name}`}

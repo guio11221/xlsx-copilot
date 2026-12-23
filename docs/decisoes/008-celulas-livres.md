@@ -48,6 +48,5 @@ elas que permitem à API trocar as linhas de um modelo.
 - Uma fórmula não aceita digitar colunas inteiras (`A:A`).
 - Só as células livres leem outras abas. Uma coluna de tabela usa apenas as
   colunas da própria tabela.
-- Não há gráficos.
 - Com zoom acima de 125%, as últimas linhas da planilha (perto de 900 mil) não
   aparecem, porque o Chromium limita a altura de um elemento.

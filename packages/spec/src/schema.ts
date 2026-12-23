@@ -120,6 +120,52 @@ const freeCell = z.strictObject({
   style: style.optional(),
 });
 
+/**
+ * De onde vem uma parte dos dados de um gráfico: uma célula ou uma linha de
+ * células, como `B2:B10` ou `Vendas!B2:B10`. Sem o nome da aba, é a do gráfico.
+ */
+const chartRange = z.string().max(100);
+const chartText = z.string().max(255);
+
+const chartSeries = z.strictObject({
+  /** Nome na legenda. `nameFrom` o busca em uma célula e vale mais que `name`. */
+  name: chartText.optional(),
+  nameFrom: chartRange.optional(),
+  values: chartRange,
+  /** Sem ela, a cor vem da posição da série. */
+  color: hexColor.optional(),
+  /** Cores das fatias, em gráficos de pizza e de rosca. */
+  pointColors: z.array(hexColor).max(1000).optional(),
+});
+
+const chart = z.strictObject({
+  id: blockId,
+  type: z.enum(["column", "bar", "line", "area", "pie", "doughnut", "scatter"]),
+  /** Empilha as séries, pelo valor ou pela participação no total. Não muda pizza, rosca e dispersão. */
+  stack: z.enum(["normal", "percent"]).optional(),
+  title: chartText.optional(),
+  /** Célula em que fica o canto de cima, à esquerda. O gráfico acompanha essa célula. */
+  at: z.string(),
+  /** Distância até o canto da célula, em pixels. */
+  offset: z.strictObject({ x: z.int().min(0).max(2000).default(0), y: z.int().min(0).max(2000).default(0) }).optional(),
+  /** Tamanho em pixels. */
+  width: z.int().min(120).max(4000).default(480),
+  height: z.int().min(90).max(4000).default(288),
+  /** Textos do eixo horizontal, nomes das fatias ou, na dispersão, os valores de X. */
+  categories: chartRange.optional(),
+  /** Pizza e rosca mostram só a primeira. */
+  series: z.array(chartSeries).max(255).default([]),
+  /** Sem ela, a legenda fica embaixo e só aparece quando há o que distinguir. */
+  legend: z.enum(["top", "right", "bottom", "left", "none"]).optional(),
+  /** Escreve os valores no gráfico. Em pizza e rosca, as porcentagens. */
+  labels: z.boolean().optional(),
+  /** Título do eixo das categorias e do eixo dos valores. */
+  categoryTitle: chartText.optional(),
+  valueTitle: chartText.optional(),
+  /** Em barras, a primeira categoria vem em cima. Verdadeiro a põe embaixo, como o Excel faz sozinho. */
+  firstAtBottom: z.boolean().optional(),
+});
+
 const sheet = z.strictObject({
   name: z.string(),
   /** O teto existe porque a busca por sobreposição compara os blocos dois a dois. */
@@ -134,6 +180,8 @@ const sheet = z.strictObject({
   merges: z.array(z.string()).max(10_000).optional(),
   /** Quantas linhas de cima e colunas da esquerda ficam paradas ao rolar. */
   frozen: z.strictObject({ rows: z.int().min(0).max(1000).default(0), cols: z.int().min(0).max(100).default(0) }).optional(),
+  /** Gráficos, do que fica atrás ao que fica na frente. */
+  charts: z.array(chart).max(200).optional(),
 });
 
 export const workbookSchema = z.strictObject({
@@ -157,4 +205,7 @@ export type ColumnType = Column["type"];
 export type RowValue = z.output<typeof rowValue>;
 export type CellStyle = z.output<typeof style>;
 export type FreeCell = z.output<typeof freeCell>;
+export type Chart = z.output<typeof chart>;
+export type ChartSeries = Chart["series"][number];
+export type ChartType = Chart["type"];
 export type NumericFormat = z.output<typeof formulaFormat>;

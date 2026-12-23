@@ -175,9 +175,9 @@ describe("células", () => {
   it("lista os recursos que ficaram de fora, e ignora extensões", async () => {
     const { losses } = await read({
       sheets: ['<sheetViews><sheetView><pane state="frozen"/></sheetView></sheetViews><sheetData><row r="1" hidden="1"><c r="A1"><v>1</v></c></row></sheetData><dataValidations><dataValidation/></dataValidations><extLst><ext><conditionalFormatting/></ext></extLst>'],
-      extra: { "xl/charts/chart1.xml": "", "xl/vbaProject.bin": "" },
+      extra: { "xl/vbaProject.bin": "" },
     });
-    expect(Object.keys(losses).sort()).toEqual(["chart", "dataValidation", "hidden", "macro"]);
+    expect(Object.keys(losses).sort()).toEqual(["dataValidation", "hidden", "macro"]);
   });
 });
 

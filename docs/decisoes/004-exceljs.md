@@ -6,7 +6,8 @@
 
 **Riscos conhecidos.**
 
-- A manutenção é lenta, e ele não cria gráficos nativos.
+- A manutenção é lenta, e ele não cria gráficos nativos. Quem os grava é o `writer`, depois dele (veja a
+  [decisão 012](012-graficos.md)).
 - O `npm audit` acusa falhas em `unzipper` (extração de arquivos) e `uuid`. O
   `writer` só grava, e não usa a extração. **Reavaliar antes de importar
   arquivos de usuários.**

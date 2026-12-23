@@ -473,6 +473,16 @@ export function createSheetActions(context: Context) {
     }
   };
 
+  /** De onde tirar os dados de um gráfico: a seleção ou, com uma célula só, o que há em volta dela. */
+  const dataArea = (): { area: Area; isExact: boolean } => {
+    if (!oneCell) return { area: usedPart(area), isExact: true };
+    return { area: table ? table.area : currentRegion(active, cells.isFilled), isExact: false };
+  };
+  const sourceCellAt = (position: Position) => {
+    const cell = cells.at(position);
+    return { value: cell?.value ?? null, isDate: cell?.format?.type === "date" };
+  };
+
   // Navegação
 
   const goTo = (text: string): boolean => {
@@ -568,6 +578,8 @@ export function createSheetActions(context: Context) {
     sort,
     removeDuplicates,
     onTable,
+    dataArea,
+    sourceCellAt,
     goTo,
     find,
     replace,

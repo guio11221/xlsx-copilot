@@ -8,9 +8,12 @@ import {
   TableDeleteRow20Regular, TableDismiss20Regular, TableInsertColumn20Regular, TableInsertRow20Regular, TextAlignCenter20Regular,
   TextAlignLeft20Regular, TextAlignRight20Regular, TextBold20Regular, TextColor20Regular, TextItalic20Regular, TextPercent20Regular,
   TextSortAscending20Regular, TextSortDescending20Regular, TextStrikethrough20Regular, TextUnderline20Regular, TextWrap20Regular, ZoomIn20Regular,
+  DataBarVertical32Regular, Delete20Regular, SquareMultiple20Regular, StackVertical20Regular, TableSwitch20Regular, TagMultiple20Regular, TextNumberListLtr20Regular,
 } from "@fluentui/react-icons";
 import { FUNCTIONS, type NumericFormat } from "@xlsx-copilot/core";
 import { useState, type ReactNode } from "react";
+import type { ChartActions } from "../chart/chart-actions.ts";
+import { canStack, CHART_TYPE_LIST, CHART_TYPES, hasAxes } from "../chart/types.tsx";
 import { FUNCTION_GROUPS } from "../editing/function-groups.ts";
 import { DEFAULT_FONT, DEFAULT_FONT_SIZE, fontSizeOf, verticalAlignOf } from "../grid/text.ts";
 import type { SheetActions } from "../sheet-actions.ts";
@@ -18,7 +21,7 @@ import { ColorPicker } from "./ColorPicker.tsx";
 import { MenuButton, PopoverButton, ToolButton } from "./controls.tsx";
 import type { MenuItem } from "./Menu.tsx";
 
-const TABS = { home: "Página Inicial", insert: "Inserir", formulas: "Fórmulas", data: "Dados", view: "Exibir", table: "Tabela" } as const;
+const TABS = { home: "Página Inicial", insert: "Inserir", formulas: "Fórmulas", data: "Dados", view: "Exibir", table: "Tabela", chart: "Gráfico" } as const;
 type Tab = keyof typeof TABS;
 
 const FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
@@ -41,6 +44,7 @@ const FORMATS: Record<string, { label: string; format: NumericFormat | null }> =
 
 interface RibbonProps {
   actions: SheetActions;
+  charts: ChartActions;
   /** Abre a tela inicial, com os comandos de arquivo. */
   onFile: () => void;
   onExport: () => void;
@@ -61,11 +65,11 @@ interface RibbonProps {
 
 /** Faixa de opções. Os botões só chamam ações, que são as mesmas dos atalhos. */
 export function Ribbon(props: RibbonProps) {
-  const { actions, onFile, onExport, canExport } = props;
+  const { actions, charts, onFile, onExport, canExport } = props;
   const [chosen, setChosen] = useState<Tab>("home");
-  const inTable = actions.table !== null;
-  // A guia Tabela só existe com uma tabela selecionada, como no Excel.
-  const tab = chosen === "table" && !inTable ? "home" : chosen;
+  // Estas guias só existem com uma tabela ou um gráfico selecionado, como no Excel.
+  const hidden: Partial<Record<Tab, boolean>> = { table: actions.table === null || charts.current !== null, chart: charts.current === null };
+  const tab = hidden[chosen] ? "home" : chosen;
 
   return (
     <section className="ribbon" aria-label="Faixa de opções">
@@ -79,13 +83,13 @@ export function Ribbon(props: RibbonProps) {
           Arquivo
         </button>
         {(Object.keys(TABS) as Tab[])
-          .filter((id) => id !== "table" || inTable)
+          .filter((id) => !hidden[id])
           .map((id) => (
             <button
               key={id}
               type="button"
               role="tab"
-              className={id === "table" ? "contextual" : ""}
+              className={id in hidden ? "contextual" : ""}
               aria-selected={id === tab}
               onPointerDown={(event) => event.preventDefault()}
               onClick={() => setChosen(id)}
@@ -104,13 +108,14 @@ export function Ribbon(props: RibbonProps) {
           Exportar .xlsx
         </button>
       </div>
-      <div className={`ribbon-panel ${tab}`} role="tabpanel" aria-label={TABS[tab]}>
+      <div className={`ribbon-panel ${tab}-tab`} role="tabpanel" aria-label={TABS[tab]}>
         {tab === "home" && <HomeTab {...props} />}
-        {tab === "insert" && <InsertTab {...props} />}
+        {tab === "insert" && <InsertTab {...props} onInserted={() => setChosen("chart")} />}
         {tab === "formulas" && <FormulasTab {...props} />}
         {tab === "data" && <DataTab {...props} />}
         {tab === "view" && <ViewTab {...props} />}
         {tab === "table" && <TableTab {...props} />}
+        {tab === "chart" && <ChartTab {...props} />}
       </div>
     </section>
   );
@@ -374,12 +379,65 @@ export function deleteItems(actions: SheetActions): MenuItem[] {
   ];
 }
 
-function InsertTab({ actions, onAddSheet }: RibbonProps) {
+const LEGENDS = { bottom: "Embaixo", top: "Em cima", right: "À direita", left: "À esquerda", none: "Sem legenda" } as const;
+
+function ChartTab({ charts, view, onView, onLeave }: RibbonProps) {
+  const chart = charts.current!;
+  const stacks: MenuItem[] = [
+    { label: chart.type === "column" || chart.type === "bar" ? "Lado a lado" : "Sobrepostas", onSelect: () => charts.change({ stack: null }) },
+    { label: "Empilhadas", onSelect: () => charts.change({ stack: "normal" }) },
+    { label: "Empilhadas até 100%", onSelect: () => charts.change({ stack: "percent" }) },
+  ];
+  const legends = Object.entries(LEGENDS).map(([id, label]) => ({ label, onSelect: () => charts.change({ legend: id as keyof typeof LEGENDS }) }));
+  return (
+    <>
+      <Group label="Tipo">
+        <div className="tool-columns">
+          {CHART_TYPE_LIST.map((type) => (
+            <ToolButton key={type} label={`Mudar para ${CHART_TYPES[type].label.toLowerCase()}`} text={CHART_TYPES[type].label} icon={CHART_TYPES[type].icon} pressed={chart.type === type} onClick={() => charts.change({ type })} />
+          ))}
+        </div>
+      </Group>
+      <Group label="Dados">
+        <Rows>
+          <ToolButton label="Alternar linhas e colunas" text="Alternar linhas e colunas" icon={<TableSwitch20Regular />} onClick={charts.switchLines} />
+          <MenuButton label="Empilhar séries" text="Séries" icon={<StackVertical20Regular />} disabled={!canStack(chart.type)} items={stacks} onClosed={onLeave} />
+        </Rows>
+      </Group>
+      <Group label="Elementos">
+        <Rows>
+          <MenuButton label="Legenda" text="Legenda" icon={<TextNumberListLtr20Regular />} items={legends} onClosed={onLeave} />
+          <ToolButton label="Mostrar os valores no gráfico" text={hasAxes(chart.type) ? "Valores" : "Porcentagens"} icon={<TagMultiple20Regular />} pressed={chart.labels ?? false} onClick={() => charts.change({ labels: chart.labels ? null : true })} />
+        </Rows>
+        <ToolButton label="Painel de propriedades" text="Propriedades" icon={<PanelRight20Regular />} pressed={view.panel} onClick={() => onView({ panel: !view.panel })} />
+      </Group>
+      <Group label="Gráfico">
+        <Rows>
+          <ToolButton label="Duplicar gráfico" shortcut="Ctrl+D" text="Duplicar" icon={<SquareMultiple20Regular />} onClick={charts.duplicate} />
+          <ToolButton label="Excluir gráfico" shortcut="Delete" text="Excluir" icon={<Delete20Regular />} onClick={charts.remove} />
+        </Rows>
+      </Group>
+    </>
+  );
+}
+
+function InsertTab({ actions, charts, onAddSheet, onInserted }: RibbonProps & { onInserted: () => void }) {
+  const insert = (type: (typeof CHART_TYPE_LIST)[number]) => () => {
+    if (charts.insert(type)) onInserted();
+  };
   return (
     <>
       <Group label="Tabelas">
         <ToolButton size="large" label="Tabela" shortcut="Ctrl+T" text="Tabela" icon={<Table32Regular />} disabled={actions.table !== null} onClick={actions.createTable} />
         <p className="ribbon-note">Transforma a seleção em tabela: a fórmula vale para a coluna toda e as linhas novas entram sozinhas nos totais.</p>
+      </Group>
+      <Group label="Gráficos">
+        <ToolButton size="large" label="Gráfico de colunas" text="Colunas" icon={<DataBarVertical32Regular />} onClick={insert("column")} />
+        <div className="tool-columns">
+          {CHART_TYPE_LIST.filter((type) => type !== "column").map((type) => (
+            <ToolButton key={type} label={`Gráfico de ${CHART_TYPES[type].label.toLowerCase()}`} text={CHART_TYPES[type].label} icon={CHART_TYPES[type].icon} onClick={insert(type)} />
+          ))}
+        </div>
       </Group>
       <Group label="Planilha">
         <Rows>

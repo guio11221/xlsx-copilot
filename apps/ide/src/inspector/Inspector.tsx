@@ -3,6 +3,8 @@ import type { Target } from "../grid/target.ts";
 import type { Command } from "../document/commands.ts";
 import type { LocatedProblem } from "../problems/ProblemPanel.tsx";
 import { Dismiss16Regular } from "@fluentui/react-icons";
+import { ChartFields } from "../chart/ChartFields.tsx";
+import type { ChartActions } from "../chart/chart-actions.ts";
 import { PositionFields } from "./PositionFields.tsx";
 import { SummaryFields } from "./SummaryFields.tsx";
 import { TableSection } from "./TableSection.tsx";
@@ -13,6 +15,7 @@ interface InspectorProps {
   sheetIndex: number;
   sheet: PreviewSheet;
   target: Target | null;
+  charts: ChartActions;
   cell: Position;
   problems: readonly LocatedProblem[];
   run: (command: Command, mergeKey?: string) => void;
@@ -24,21 +27,30 @@ interface InspectorProps {
 
 /** Painel de propriedades da tabela, do texto ou do total selecionado. */
 export function Inspector(props: InspectorProps) {
-  const { spec, sheetIndex, sheet, target, cell, problems, run, runAndFollow, onSelectCell, onClose } = props;
+  const { spec, sheetIndex, sheet, target, charts, cell, problems, run, runAndFollow, onSelectCell, onClose } = props;
   const { blocks } = spec.sheets[sheetIndex]!;
   const block = target ? blocks[target.block] : undefined;
+  const chart = charts.current;
+  const chartPath = chart && `sheets[${sheetIndex}].charts[${spec.sheets[sheetIndex]!.charts!.indexOf(chart)}]`;
   const errorAt = (path: string) => problems.find((problem) => problem.path === path)?.message;
 
   return (
     <aside className="inspector" aria-label="Propriedades">
       <header>
-        <h2>Propriedades</h2>
+        <h2>{chart ? "Gráfico" : "Propriedades"}</h2>
         <button type="button" className="icon-button" aria-label="Fechar painel" onClick={onClose}>
           <Dismiss16Regular />
         </button>
       </header>
-      {!target || !block ? (
-        <p className="hint">Selecione uma célula de uma tabela para ver as propriedades da coluna.</p>
+      {chart ? (
+        <ChartFields
+          charts={charts}
+          compiled={sheet.charts.find(({ id }) => id === chart.id)}
+          sheetNames={spec.sheets.map(({ name }) => name)}
+          errorAt={(field) => errorAt(`${chartPath}${field}`)}
+        />
+      ) : !target || !block ? (
+        <p className="hint">Selecione um gráfico, ou uma célula de uma tabela, para ver as propriedades.</p>
       ) : (
         // Ao trocar de bloco, os campos começam do zero, sem restos do anterior.
         <div key={block.id}>

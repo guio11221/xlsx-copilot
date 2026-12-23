@@ -4,7 +4,10 @@ import {
   formatAddress,
   formatRange,
   isError,
+  MAX_CHART_POINTS,
   MAX_MERGED_CELLS,
+  parseAddress,
+  parseChartRange,
   parseSpec,
   previewWorkbook,
   serialToDate,
@@ -16,6 +19,7 @@ import {
 } from "@xlsx-copilot/core";
 import { Archive } from "./archive.ts";
 import { translateFormula } from "./formulas.ts";
+import { readCharts } from "./drawings.ts";
 import { LossList, type Loss, type LossCell } from "./losses.ts";
 import { damaged, ReadError } from "./read-error.ts";
 import { readStyles, readTheme, type ReadStyle } from "./styles.ts";
@@ -66,6 +70,7 @@ async function readDocument(bytes: Uint8Array): Promise<ReadResult> {
   const results = new Map<string, CellValue>();
   const sheetNames = sheets.map(({ name }) => name);
   const converted: SheetSpec[] = [];
+  const sizes: Pick<RawSheet, "columns" | "rowHeights">[] = [];
   let count = 0;
   for (const { path } of sheets) {
     const source = await archive.text(path);
@@ -75,7 +80,9 @@ async function readDocument(bytes: Uint8Array): Promise<ReadResult> {
     if (count > MAX_CELLS) throw new ReadError(`O arquivo tem mais de ${MAX_CELLS.toLocaleString("pt-BR")} células, o máximo que dá para abrir.`);
     const reader = new SheetReader(sheetNames, converted.length, uses1904 ? DAYS_FROM_1904 : 0, parts, losses, results);
     converted.push(reader.read(raw));
+    sizes.push({ columns: raw.columns, rowHeights: raw.rowHeights });
   }
+  await addCharts(archive, sheets, converted, sizes, parts.theme, losses);
   findExtras(archive.names, losses);
 
   // Passa pela mesma conferência de qualquer documento: o que vem de fora não é confiável.
@@ -83,6 +90,35 @@ async function readDocument(bytes: Uint8Array): Promise<ReadResult> {
   if (!parsed.ok) throw new ReadError(`O arquivo tem um conteúdo que não dá para abrir: ${parsed.problems[0]!.message}`);
   compareResults(parsed.spec, results, losses);
   return { spec: parsed.spec, losses: losses.items };
+}
+
+/** Só depois de ler todas as abas, porque um gráfico pode usar dados de qualquer uma. */
+async function addCharts(
+  archive: Archive,
+  sheets: readonly { name: string; path: string }[],
+  converted: SheetSpec[],
+  sizes: readonly Pick<RawSheet, "columns" | "rowHeights">[],
+  theme: readonly string[],
+  losses: LossList,
+): Promise<void> {
+  const known = converted.map(({ name, cells = {} }) => ({ name, lastRow: () => Object.keys(cells).reduce((last, address) => Math.max(last, parseAddress(address)!.row), 1) }));
+  let points = 0;
+  for (const [index, { name, path }] of sheets.entries()) {
+    const found = await readCharts(archive, path, index, sizes[index]!, { sheet: name, sheets: known, theme }, losses);
+    const charts = found.filter((chart) => {
+      const size = [chart.categories, ...chart.series.flatMap(({ values, nameFrom }) => [values, nameFrom])].reduce((sum, range) => sum + pointsOf(range), 0);
+      const fits = points + size <= MAX_CHART_POINTS;
+      if (fits) points += size;
+      else losses.add("chart", { sheet: index, ...parseAddress(chart.at)! });
+      return fits;
+    });
+    if (charts.length > 0) converted[index] = { ...converted[index]!, charts };
+  }
+}
+
+function pointsOf(range: string | undefined): number {
+  const area = range === undefined ? null : parseChartRange(range)?.area;
+  return area ? (area.bottom - area.top + 1) * (area.right - area.left + 1) : 0;
 }
 
 async function readWorkbook(archive: Archive, losses: LossList): Promise<{ sheets: { name: string; path: string }[]; uses1904: boolean }> {
@@ -112,6 +148,7 @@ async function readWorkbook(archive: Archive, losses: LossList): Promise<{ sheet
 }
 
 interface SharedParts {
+  theme: string[];
   styles: ReadStyle[];
   texts: string[];
   formatted: Set<number>;
@@ -120,7 +157,7 @@ interface SharedParts {
 async function readShared(archive: Archive): Promise<SharedParts> {
   const theme = readTheme(await archive.text("xl/theme/theme1.xml"));
   const styles = readStyles(await archive.text("xl/styles.xml"), theme);
-  return { styles, ...readSharedStrings(await archive.text("xl/sharedStrings.xml")) };
+  return { theme, styles, ...readSharedStrings(await archive.text("xl/sharedStrings.xml")) };
 }
 
 /** Traduz as células de uma aba. */
@@ -295,7 +332,6 @@ class SheetReader {
 
 /** Recursos que aparecem como arquivos dentro do xlsx. */
 const EXTRAS = [
-  [/^xl\/charts?(ex)?\//, "chart"],
   [/^xl\/pivottables\//, "pivot"],
   [/^xl\/media\//, "image"],
   [/^xl\/tables\//, "table"],

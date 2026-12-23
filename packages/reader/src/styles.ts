@@ -1,6 +1,6 @@
 import type { CellStyle } from "@xlsx-copilot/core";
 import { readNumberFormat, type ReadFormat } from "./number-format.ts";
-import { isTrue, readXml, type Attributes } from "./xml.ts";
+import { child, isTrue, readXml, type Attributes, type XmlNode } from "./xml.ts";
 
 /** A aparência de uma célula, já nos nossos termos. */
 export interface ReadStyle {
@@ -115,12 +115,29 @@ function readColor({ rgb, theme: themeIndex, indexed, tint }: Attributes, theme:
   return `#${tint ? applyTint(color, Number(tint)) : color.toUpperCase()}`;
 }
 
+/** Lê a cor de um preenchimento de gráfico, que cita o tema pelo nome e a ajusta por porcentagens. */
+export function readDrawingColor(fill: XmlNode, theme: readonly string[]): string | undefined {
+  const node = fill.children.find(({ name }) => name === "srgbClr" || name === "schemeClr" || name === "sysClr");
+  if (!node) return undefined;
+  const { val = "", lastClr } = node.attributes;
+  const color = node.name === "schemeClr" ? theme[THEME_NAMES.findIndex((names) => names.includes(val))] : (lastClr ?? val);
+  if (!color || !/^[0-9A-Fa-f]{6}$/.test(color)) return undefined;
+  const percent = (name: string, standard: number) => Number(child(node, name)?.attributes.val ?? standard) / 100_000;
+  return `#${changeLight(color, (light) => light * percent("lumMod", 100_000) + percent("lumOff", 0))}`;
+}
+
+/** Nomes das cores do tema nos desenhos, na mesma ordem de `readTheme`. */
+const THEME_NAMES = [["bg1", "lt1"], ["tx1", "dk1"], ["bg2", "lt2"], ["tx2", "dk2"], ["accent1"], ["accent2"], ["accent3"], ["accent4"], ["accent5"], ["accent6"], ["hlink"], ["folHlink"]];
+
 /** Clareia (positivo) ou escurece (negativo) uma cor, mantendo o tom, como o Excel. */
-function applyTint(color: string, tint: number): string {
+const applyTint = (color: string, tint: number): string => changeLight(color, (light) => (tint < 0 ? light * (1 + tint) : light + (1 - light) * tint));
+
+/** Troca a luminosidade de uma cor sem mudar o tom. */
+function changeLight(color: string, change: (light: number) => number): string {
   const rgb = [0, 2, 4].map((offset) => parseInt(color.slice(offset, offset + 2), 16) / 255);
   const [max, min] = [Math.max(...rgb), Math.min(...rgb)];
   const light = (max + min) / 2;
-  const target = tint < 0 ? light * (1 + tint) : light + (1 - light) * tint;
+  const target = Math.min(Math.max(change(light), 0), 1);
   // Em HSL, só a luminosidade muda. Isto equivale a esticar as cores em volta dela.
   const range = (value: number) => 1 - Math.abs(2 * value - 1);
   const scale = range(light) === 0 ? 0 : range(target) / range(light);

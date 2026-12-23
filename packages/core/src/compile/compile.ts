@@ -13,6 +13,7 @@ import { printFormula } from "../formula/print.ts";
 import type { CellReader } from "../formula/range-view.ts";
 import { DailyCells } from "./daily-cells.ts";
 import type { CellValue } from "../formula/values.ts";
+import { compileCharts } from "./charts.ts";
 import type { CompiledCell, CompiledSheet } from "./compiled.ts";
 import { ColumnWidths } from "./widths.ts";
 
@@ -52,10 +53,11 @@ export function compileSheets({ sheets, formulas, findSheet }: AnalyzedWorkbook)
     compileFreeCell(cell, state, (name) => (name === undefined ? state : states[findSheet(name) ?? -1])?.reader ?? MISSING_SHEET);
     if (daily.check(cell, findSheet)) state.cells.at(-1)!.isDaily = true;
   }
+  const chartsOf = compileCharts(sheets, states);
   return sheets.map(({ name, columnWidths, rowHeights, merges, frozen }, index) => {
     const { cells, widths } = states[index]!;
     for (const [col, width] of columnWidths) widths.override(col, width);
-    return { name, cells, columnWidths: widths.resolve(), rowHeights, merges, frozen };
+    return { name, cells, columnWidths: widths.resolve(), rowHeights, merges, frozen, charts: chartsOf[index]! };
   });
 }
 

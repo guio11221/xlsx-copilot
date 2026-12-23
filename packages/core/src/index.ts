@@ -7,10 +7,11 @@ import { compileSheets } from "./compile/compile.ts";
 import type { CompiledSheet, CompiledWorkbook } from "./compile/compiled.ts";
 import { MAX_PROBLEMS, ProblemList } from "./problem-list.ts";
 
-export type { CellRole, CompiledCell, CompiledSheet, CompiledWorkbook } from "./compile/compiled.ts";
+export type { CellRole, ChartData, CompiledCell, CompiledChart, CompiledChartSeries, CompiledSheet, CompiledWorkbook } from "./compile/compiled.ts";
 export { isError, type CellError, type CellValue, type ErrorCode } from "./formula/values.ts";
 export { MAX_PROBLEMS, type ProblemCode } from "./problem-list.ts";
 export { columnLetter, formatAddress, formatRange, parseAddress, parseRange, type Area, type Position } from "./excel/address.ts";
+export { toNumberFormat } from "./excel/number-format.ts";
 export { EXCEL } from "./excel/limits.ts";
 export { adjustFormula, mapReferences, qualifyFormula, renameSheetInFormula, type ReferenceChange } from "./formula/adjust.ts";
 export { walk, type CellReference, type Expression } from "./formula/ast.ts";
@@ -21,6 +22,8 @@ export { printFormula, printReference } from "./formula/print.ts";
 export { referencedRanges, type ReferencedRange } from "./formula/references.ts";
 export { isSameSheet, printSheetPrefix } from "./formula/sheet-ref.ts";
 export { FormulaSyntaxError } from "./formula/tokenize.ts";
+export { MAX_CHART_POINTS, MAX_SERIES_POINTS, parseChartRange } from "./analysis/charts.ts";
+export { chartColor, inkOn } from "./compile/chart-colors.ts";
 export { MAX_MERGED_CELLS } from "./analysis/merges.ts";
 export { checkSheetName } from "./analysis/sheet-names.ts";
 export { checkValue } from "./analysis/values.ts";
@@ -30,6 +33,9 @@ export { isColumnKey, parseSpec, workbookJsonSchema } from "@xlsx-copilot/spec";
 export type {
   Block,
   CellStyle,
+  Chart,
+  ChartSeries,
+  ChartType,
   Column,
   ColumnType,
   FreeCell,

@@ -67,6 +67,7 @@ A aba também aceita:
 | `merges` | `["A1:D1"]` | Mescla cada área. O conteúdo fica na primeira célula; nas outras, é um erro |
 | `frozen` | `{ "rows": 1, "cols": 0 }` | Mantém as primeiras linhas e colunas paradas ao rolar |
 | `rowHeights` | `{ "1": 30 }` | Altura das linhas, em pontos. Sem ela, acompanha o conteúdo |
+| `charts` | veja abaixo | Gráficos do Excel, que continuam editáveis nele |
 
 O campo `style` de uma célula ou coluna aceita `bold`, `italic`, `underline`,
 `strike`, `font`, `fontSize`, `color`, `fill`, `align` (`left`, `center`,
@@ -76,6 +77,30 @@ letra de `font` precisa existir no computador de quem abrir o arquivo.
 Para quebrar um texto em várias linhas, use `"style": { "wrap": true }`. Tabelas
 não podem ter células mescladas. As células de uma área mesclada contam no
 limite de células do documento.
+
+### Gráficos
+
+```json
+"charts": [
+  {
+    "id": "vendas", "type": "column", "at": "E2", "title": "Vendas por mês",
+    "categories": "A2:A13",
+    "series": [
+      { "nameFrom": "B1", "values": "B2:B13" },
+      { "name": "Meta", "values": "Metas!B2:B13", "color": "#F47230" }
+    ]
+  }
+]
+```
+
+- `type`: `column`, `bar`, `line`, `area`, `pie`, `doughnut` ou `scatter`. Pizza e
+  rosca usam só a primeira série. Em `scatter`, `categories` são os valores de X.
+- Um intervalo é uma linha só ou uma coluna só, sem `$`. Sem o nome da aba, vale a
+  aba do gráfico.
+- `at` é a célula do canto. `width` e `height` são em pixels, com padrão de 480 por 288.
+- Opcionais: `stack` (`normal`, `percent`), `legend` (`top`, `right`, `bottom`,
+  `left`, `none`), `labels`, `categoryTitle`, `valueTitle` e `firstAtBottom`.
+- São até 200 gráficos por aba, 32 mil pontos por série e 200 mil por documento.
 
 `GET /v1/schema` lista todos os formatos e estilos aceitos.
 

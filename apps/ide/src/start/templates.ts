@@ -79,6 +79,12 @@ function monthlyBudget(): WorkbookInput {
         rowHeights: { 1: 36 },
         merges: ["A1:D1"],
         frozen: { rows: 7, cols: 0 },
+        charts: [
+          {
+            id: "chart1", type: "column", title: "Previsto e realizado", at: "F8", width: 520, height: 300, categories: "A8:A15",
+            series: [{ nameFrom: "B7", values: "B8:B15", color: "#B9C9C1" }, { nameFrom: "C7", values: "C8:C15", color: green }],
+          },
+        ],
       },
     ],
   };
@@ -107,9 +113,13 @@ function cashFlow(year: number): WorkbookInput {
     cells[`D${row}`] = formula(`B${row}-C${row}`);
     cells[`E${row}`] = formula(index === 0 ? "B3+D6" : `E${row - 1}+D${row}`);
   });
+  const charts = [
+    { id: "chart1", type: "column" as const, title: "Entradas e saídas", at: "G6", width: 560, height: 280, categories: "A6:A17", series: [{ nameFrom: "B5", values: "B6:B17", color: "#2E75B6" }, { nameFrom: "C5", values: "C6:C17", color: "#C55A11" }] },
+    { id: "chart2", type: "line" as const, title: "Saldo", at: "G21", width: 560, height: 240, categories: "A6:A17", series: [{ nameFrom: "E5", values: "E6:E17", color: blue }] },
+  ];
   return {
     version: 1,
-    sheets: [{ name: "Fluxo de caixa", cells, columnWidths: { A: 16, B: 16, C: 16, D: 16, E: 16 }, rowHeights: { 1: 36 }, merges: ["A1:E1"], frozen: { rows: 5, cols: 1 } }],
+    sheets: [{ name: "Fluxo de caixa", cells, columnWidths: { A: 16, B: 16, C: 16, D: 16, E: 16 }, rowHeights: { 1: 36 }, merges: ["A1:E1"], frozen: { rows: 5, cols: 1 }, charts }],
   };
 }
 
@@ -156,7 +166,10 @@ function sales(day: (offset: number) => string): WorkbookInput {
         merges: ["A1:F1"],
         frozen: { rows: 3, cols: 0 },
       },
-      { name: "Resumo", cells: summary, columnWidths: { A: 20, B: 13, C: 14, D: 10 }, rowHeights: { 1: 36 }, merges: ["A1:D1"] },
+      {
+        name: "Resumo", cells: summary, columnWidths: { A: 20, B: 13, C: 14, D: 10 }, rowHeights: { 1: 36 }, merges: ["A1:D1"],
+        charts: [{ id: "chart1", type: "bar", title: "Total por produto", at: "A8", width: 440, height: 220, categories: "A4:A6", series: [{ nameFrom: "C3", values: "C4:C6", color: "#C55A11" }], labels: true }],
+      },
     ],
   };
 }

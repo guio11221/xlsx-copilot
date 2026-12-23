@@ -1,5 +1,5 @@
-import type { CellStyle, NumericFormat } from "@xlsx-copilot/spec";
-import type { Area } from "../excel/address.ts";
+import type { CellStyle, ChartType, NumericFormat } from "@xlsx-copilot/spec";
+import type { Area, Position } from "../excel/address.ts";
 import type { CellValue } from "../formula/values.ts";
 
 /** O papel da célula. `free` é a que não pertence a nenhum bloco. Quem grava ou desenha decide a aparência de cada um. */
@@ -26,6 +26,52 @@ export interface CompiledCell {
   style?: CellStyle;
 }
 
+/** Dados de um gráfico tirados da planilha. */
+export interface ChartData<T> {
+  /** De onde vieram, na escrita do Excel, como `Vendas!$B$2:$B$10`. */
+  ref: string;
+  values: T[];
+  /** O formato da primeira célula, que vale para todos. */
+  format?: NumericFormat;
+}
+
+export interface CompiledChartSeries extends ChartData<number | null> {
+  name: string;
+  /** Célula do nome, quando ele vem de uma. */
+  nameRef?: string;
+  color: string;
+  /** Uma cor por fatia, só em pizza e rosca. */
+  pointColors?: string[];
+}
+
+/** Um gráfico com os dados já lidos e as escolhas automáticas já feitas. */
+export interface CompiledChart {
+  id: string;
+  type: ChartType;
+  stack?: "normal" | "percent";
+  title?: string;
+  /** Célula do canto de cima, à esquerda, e a distância até ele em pixels. */
+  origin: Position;
+  offset: { x: number; y: number };
+  width: number;
+  height: number;
+  categories: ChartData<CellValue> | null;
+  series: CompiledChartSeries[];
+  legend: "top" | "right" | "bottom" | "left" | "none";
+  labels: boolean;
+  categoryTitle?: string;
+  valueTitle?: string;
+  firstAtBottom: boolean;
+  /** Marca cada ponto da linha. Com muitos, as marcas esconderiam a linha. */
+  markers: boolean;
+  /** Formato dos números no eixo dos valores. */
+  axisFormat?: NumericFormat;
+  /** Formato dos valores escritos no gráfico. */
+  labelFormat?: NumericFormat;
+  /** Formato do eixo das categorias, quando elas são números ou datas. */
+  categoryFormat?: NumericFormat;
+}
+
 export interface CompiledSheet {
   name: string;
   cells: CompiledCell[];
@@ -37,6 +83,7 @@ export interface CompiledSheet {
   merges: Area[];
   /** Linhas e colunas que ficam paradas ao rolar. */
   frozen: { rows: number; cols: number };
+  charts: CompiledChart[];
 }
 
 /** A planilha em células, pronta para virar arquivo ou aparecer na tela. */

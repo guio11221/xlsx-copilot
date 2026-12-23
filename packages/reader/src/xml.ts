@@ -93,3 +93,49 @@ function decodeEntities(text: string): string {
 
 /** Lê o valor de um atributo lógico, que pode vir como `1` ou `true`. */
 export const isTrue = (value: string | undefined): boolean => value === "1" || value === "true";
+
+/** Uma marca com tudo que há dentro dela. */
+export interface XmlNode {
+  name: string;
+  attributes: Attributes;
+  children: XmlNode[];
+  text: string;
+}
+
+/** Monta a árvore de um XML pequeno, como o de um gráfico. Abas usam `readXml`, que não a guarda. */
+export function parseTree(source: string): XmlNode {
+  const root: XmlNode = { name: "", attributes: {}, children: [], text: "" };
+  const open = [root];
+  readXml(source, {
+    open(name, attributes) {
+      const node: XmlNode = { name, attributes: attributes(), children: [], text: "" };
+      open.at(-1)!.children.push(node);
+      open.push(node);
+    },
+    text(content) {
+      open.at(-1)!.text += content;
+    },
+    close() {
+      if (open.length > 1) open.pop();
+    },
+  });
+  return root;
+}
+
+/** Segue um caminho de marcas a partir de uma. @example child(ser, "tx", "strRef", "f") */
+export function child(node: XmlNode | undefined, ...names: string[]): XmlNode | undefined {
+  return names.reduce<XmlNode | undefined>((current, name) => current?.children.find((candidate) => candidate.name === name), node);
+}
+
+/** Todas as marcas com esse nome, em qualquer profundidade. Não procura dentro das que encontrar. */
+export function descendants(node: XmlNode, name: string): XmlNode[] {
+  const found: XmlNode[] = [];
+  // Com uma pilha, um XML com marcas aninhadas demais não estoura a memória das chamadas.
+  const pending = [...node.children].reverse();
+  while (pending.length > 0) {
+    const current = pending.pop()!;
+    if (current.name === name) found.push(current);
+    else for (let index = current.children.length - 1; index >= 0; index--) pending.push(current.children[index]!);
+  }
+  return found;
+}

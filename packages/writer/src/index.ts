@@ -1,5 +1,6 @@
 import { toFileFormula, type Area, type CompiledCell, type CompiledWorkbook } from "@xlsx-copilot/core";
 import ExcelJS from "exceljs";
+import { addCharts } from "./charts.ts";
 import { createStyleCache } from "./styles.ts";
 
 /** Tipo do arquivo, para respostas HTTP e downloads no navegador. */
@@ -31,7 +32,8 @@ export async function writeXlsx(workbook: CompiledWorkbook): Promise<Uint8Array>
     }
     for (const area of sheet.merges) merge(worksheet, area);
   }
-  return new Uint8Array(await file.xlsx.writeBuffer());
+  const bytes = new Uint8Array(await file.xlsx.writeBuffer());
+  return workbook.sheets.some(({ charts }) => charts.length > 0) ? addCharts(bytes, workbook.sheets) : bytes;
 }
 
 /**

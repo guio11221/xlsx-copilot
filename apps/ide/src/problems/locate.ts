@@ -22,6 +22,12 @@ export function locateProblem(path: string, spec: WorkbookSpec, sheets: readonly
     return { sheet, block: null, cell: area && { row: area.top, col: area.left } };
   }
 
+  const chart = /^sheets\[(\d+)\]\.charts\[(\d+)\]/.exec(path);
+  if (chart) {
+    const sheet = Number(chart[1]);
+    return { sheet, block: null, cell: parseAddress(spec.sheets[sheet]?.charts?.[Number(chart[2])]?.at ?? "") };
+  }
+
   const match = /^sheets\[(\d+)\](?:\.blocks\[(\d+)\](?:\.columns\[(\d+)\]|\.rows\[(\d+)\]\.(\w+))?)?/.exec(path);
   const sheet = Number(match?.[1] ?? 0);
   if (match?.[2] === undefined) return { sheet, block: null, cell: null };

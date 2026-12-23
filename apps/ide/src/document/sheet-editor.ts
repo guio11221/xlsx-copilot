@@ -14,6 +14,7 @@ import {
   serialToDate,
   type Area,
   type Block,
+  type Chart,
   type Column,
   type FreeCell,
   type NumericFormat,
@@ -27,6 +28,7 @@ import {
 import { findTarget } from "../grid/target.ts";
 import { contains, covers, intersects } from "./areas.ts";
 import { deleteBlock, tableIdOf } from "./blocks.ts";
+import { mapChartRanges, moveChartAnchor } from "./charts.ts";
 import { pickFormat, type ClipCell, type Look } from "./clip.ts";
 import { EditError } from "./edit-error.ts";
 import { parseFreeInput, parseInput } from "./input.ts";
@@ -59,6 +61,7 @@ export class SheetEditor {
   /** Busca por célula, refeita só quando a lista muda. */
   #mergeIndex: { merges: Area[]; at: (position: Position) => Area | undefined } | null = null;
   #frozen: { rows: number; cols: number };
+  #charts: Chart[];
   #blocks: Block[];
   #placed: PreviewBlock[];
   /** Tabelas cujas linhas já foram copiadas e podem ser alteradas no lugar. */
@@ -75,6 +78,7 @@ export class SheetEditor {
     this.#heights = { ...sheet.rowHeights };
     this.#merges = (sheet.merges ?? []).flatMap((range) => parseRange(range) ?? []);
     this.#frozen = sheet.frozen ?? { rows: 0, cols: 0 };
+    this.#charts = sheet.charts ?? [];
     this.#blocks = [...sheet.blocks];
     this.#placed = placeBlocks(sheet);
   }
@@ -84,7 +88,7 @@ export class SheetEditor {
       const across = { from: area.left, to: area.right };
       this.#adjustFormulas({ kind: "extend", firstRow: area.top + 1, lastRow: area.bottom, count, across });
     }
-    const { cells = {}, columnWidths = {}, rowHeights = {}, merges = [], frozen = { rows: 0, cols: 0 }, ...rest } = this.#sheet;
+    const { cells = {}, columnWidths = {}, rowHeights = {}, merges = [], frozen = { rows: 0, cols: 0 }, charts = [], ...rest } = this.#sheet;
     const mergesNow = this.#merges.map(formatRange);
     // Devolver a mesma aba evita um passo vazio no desfazer.
     const unchanged =
@@ -95,7 +99,9 @@ export class SheetEditor {
       sameEntries(this.#heights, rowHeights) &&
       mergesNow.length === merges.length &&
       mergesNow.every((range, index) => range === merges[index]) &&
-      sameEntries(this.#frozen, frozen);
+      sameEntries(this.#frozen, frozen) &&
+      this.#charts.length === charts.length &&
+      this.#charts.every((chart, index) => chart === charts[index]);
     if (unchanged) return this.#sheet;
     return {
       ...rest,
@@ -105,6 +111,7 @@ export class SheetEditor {
       ...(Object.keys(this.#heights).length > 0 && { rowHeights: this.#heights }),
       ...(mergesNow.length > 0 && { merges: mergesNow }),
       ...((this.#frozen.rows > 0 || this.#frozen.cols > 0) && { frozen: this.#frozen }),
+      ...(this.#charts.length > 0 && { charts: this.#charts }),
     };
   }
 
@@ -377,6 +384,7 @@ export class SheetEditor {
     const frozen = axis === "row" ? "rows" : "cols";
     const lost = Math.min(last, this.#frozen[frozen]) - at + 1;
     if (lost > 0) this.#frozen = { ...this.#frozen, [frozen]: this.#frozen[frozen] - lost };
+    this.#charts = this.#charts.map((chart) => moveChartAnchor(chart, axis, at, -count));
     for (const { index, areas } of before) {
       const block = this.#blocks[index]!;
       const origin = areas[0]![start];
@@ -800,6 +808,7 @@ export class SheetEditor {
     );
     this.#merges = insertIntoMerges(this.#merges, axis, at, count, limit, across);
     if (!across) {
+      this.#charts = this.#charts.map((chart) => moveChartAnchor(chart, axis, at, count));
       this.#moveSizes(axis, (index) => (index < at ? index : index + count));
       const frozen = axis === "row" ? "rows" : "cols";
       const max = axis === "row" ? 1000 : 100;
@@ -874,6 +883,7 @@ export class SheetEditor {
       const formula = adjustFormula(cell.formula, change, place);
       if (formula !== cell.formula) this.#cells[address] = { ...cell, formula };
     }
+    this.#charts = this.#charts.map((chart) => mapChartRanges(chart, (range) => adjustFormula(range, change, place)));
   }
 
   #bottomOfParent(block: Block, placed: PreviewBlock[]): number | null {
