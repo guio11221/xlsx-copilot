@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import ExcelJS from "exceljs";
+import { openZip } from "@xlsx-copilot/zip";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/config.ts";
 import { contentDisposition, createServer } from "../src/server.ts";
@@ -31,9 +31,8 @@ describe("gerar", () => {
     expect(response.statusCode).toBe(200);
     expect(response.headers["content-type"]).toContain("spreadsheetml");
     expect(response.headers["content-disposition"]).toContain("filename*=UTF-8''Relat%C3%B3rio.xlsx");
-    const file = new ExcelJS.Workbook();
-    await file.xlsx.load(new Uint8Array(response.rawPayload).buffer);
-    expect(file.getWorksheet("Vendas")?.getCell("G7").value).toMatchObject({ formula: "SUM(G4:G6)", result: 645.09 });
+    const sheet = openZip(response.rawPayload).find(({ path }) => path === "xl/worksheets/sheet1.xml")!;
+    expect(await sheet.text()).toContain("<f>SUM(G4:G6)</f><v>645.09</v>");
   });
 
   it("explica os problemas do documento", async () => {

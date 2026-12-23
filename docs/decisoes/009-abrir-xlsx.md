@@ -17,11 +17,11 @@ perder sem avisar, não.
 - **Um arquivo com partes faltando não abre.** Abrir o resto esconderia a perda.
 - O resultado passa pelo mesmo `parseSpec` de qualquer documento.
 
-## Por que não usar o ExcelJS para ler
+## Leitura própria
 
-O ExcelJS grava bem, mas ao ler perde a fórmula de células com link, falha com
-alguns desenhos e tabelas e não diz o que ignorou. O leitor próprio percorre o
-XML direto, com o `jszip`, e só entende o que o nosso documento guarda.
+O leitor percorre o XML direto e só entende o que o nosso documento guarda. As
+bibliotecas prontas perdem partes do arquivo sem dizer o que ignoraram. O ZIP é
+aberto pelo pacote `zip` ([decisão 004](004-gravador-proprio.md)).
 
 ## Segurança
 

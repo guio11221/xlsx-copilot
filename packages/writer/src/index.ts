@@ -1,64 +1,48 @@
-import { toFileFormula, type Area, type CompiledCell, type CompiledWorkbook } from "@xlsx-copilot/core";
-import ExcelJS from "exceljs";
-import { addCharts } from "./charts.ts";
-import { createStyleCache } from "./styles.ts";
+import type { CompiledWorkbook } from "@xlsx-copilot/core";
+import { createZip } from "@xlsx-copilot/zip";
+import { ChartParts } from "./charts.ts";
+import { Package, type Relationship } from "./package.ts";
+import { SharedStrings } from "./shared-strings.ts";
+import { StyleTable } from "./styles.ts";
+import { worksheetXml } from "./worksheet.ts";
+import { escapeXml, HEADER, MAIN, RELATIONSHIPS } from "./xml.ts";
 
 /** Tipo do arquivo, para respostas HTTP e downloads no navegador. */
 export const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-/**
- * Grava uma planilha compilada em um arquivo xlsx, na memória.
- *
- * Este pacote é o único que conhece o ExcelJS. Para trocar de biblioteca,
- * basta reescrevê-lo mantendo esta função.
- */
-export async function writeXlsx(workbook: CompiledWorkbook): Promise<Uint8Array> {
-  const file = new ExcelJS.Workbook();
+/** Grava uma planilha compilada em um arquivo xlsx, na memória. */
+export async function writeXlsx({ sheets }: CompiledWorkbook): Promise<Uint8Array> {
+  const file = new Package();
+  const charts = new ChartParts(file);
+  const styles = new StyleTable();
+  const strings = new SharedStrings();
+
+  file.link("", [{ id: "rId1", type: "officeDocument", target: "xl/workbook.xml" }]);
+  const links = sheets.map((_, index): Relationship => ({ id: `rId${index + 1}`, type: "worksheet", target: `worksheets/sheet${index + 1}.xml` }));
+  file.add("xl/workbook.xml", "spreadsheetml.sheet.main", workbookXml(sheets.map(({ name }) => name)), [
+    ...links,
+    { id: `rId${sheets.length + 1}`, type: "styles", target: "styles.xml" },
+    { id: `rId${sheets.length + 2}`, type: "sharedStrings", target: "sharedStrings.xml" },
+  ]);
+  for (const [index, sheet] of sheets.entries()) {
+    const drawing = sheet.charts.length > 0 ? charts.add(sheet.charts) : undefined;
+    const content = worksheetXml(sheet, { styles, strings, isFirst: index === 0, ...(drawing && { drawing: drawing.id }) });
+    file.add(`xl/worksheets/sheet${index + 1}.xml`, "spreadsheetml.worksheet", content, drawing ? [drawing] : []);
+  }
+  // As abas são geradas enquanto o arquivo é gravado, e é aí que os estilos e
+  // os textos aparecem. Por isso as duas listas vêm depois e só então são lidas.
+  file.add("xl/styles.xml", "spreadsheetml.styles", later(() => styles.xml()));
+  file.add("xl/sharedStrings.xml", "spreadsheetml.sharedStrings", strings.xml());
+  return createZip(file.files());
+}
+
+function workbookXml(names: readonly string[]): string {
+  const sheets = names.map((name, index) => `<sheet name="${escapeXml(name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`).join("");
   // Gravamos os resultados das fórmulas, mas o Excel deve refazer a conta ao
   // abrir: se algum cálculo nosso divergir, vale o dele.
-  file.calcProperties.fullCalcOnLoad = true;
-  const styleOf = createStyleCache();
-
-  for (const sheet of workbook.sheets) {
-    const worksheet = file.addWorksheet(sheet.name);
-    for (const [col, width] of sheet.columnWidths) worksheet.getColumn(col).width = width;
-    for (const [row, height] of sheet.rowHeights) worksheet.getRow(row).height = height;
-    const { rows: ySplit, cols: xSplit } = sheet.frozen;
-    if (ySplit > 0 || xSplit > 0) worksheet.views = [{ state: "frozen", xSplit, ySplit }];
-    for (const cell of sheet.cells) {
-      const target = worksheet.getCell(cell.row, cell.col);
-      target.value = toExcelValue(cell);
-      target.style = styleOf(cell);
-    }
-    for (const area of sheet.merges) merge(worksheet, area);
-  }
-  const bytes = new Uint8Array(await file.xlsx.writeBuffer());
-  return workbook.sheets.some(({ charts }) => charts.length > 0) ? addCharts(bytes, workbook.sheets) : bytes;
+  return `${HEADER}<workbook xmlns="${MAIN}" xmlns:r="${RELATIONSHIPS}"><bookViews><workbookView/></bookViews><sheets>${sheets}</sheets><calcPr fullCalcOnLoad="1"/></workbook>`;
 }
 
-/**
- * O Excel desenha a borda de uma área mesclada com o estilo da célula de cada
- * ponta. As que não têm uma própria repetem o da primeira.
- */
-function merge(worksheet: ExcelJS.Worksheet, { top, left, bottom, right }: Area): void {
-  const first = worksheet.getCell(top, left);
-  worksheet.mergeCellsWithoutStyle(top, left, bottom, right);
-  for (let row = top; row <= bottom; row++) {
-    for (let col = left; col <= right; col++) {
-      const cell = worksheet.getCell(row, col);
-      if (cell.style.border === undefined) cell.style = first.style;
-    }
-  }
-}
-
-function toExcelValue({ value, formula }: CompiledCell): ExcelJS.CellValue {
-  // Um texto que começa com "=" segue como texto: só vira fórmula o que
-  // chega em `formula`. É isso que impede a injeção de fórmulas pelos dados.
-  if (formula === undefined) return typeof value === "string" ? escapeText(value) : (value as ExcelJS.CellValue);
-  return { formula: toFileFormula(formula), result: value } as ExcelJS.CellFormulaValue;
-}
-
-/** No xlsx, `_x0041_` é um jeito de escrever "A". Um texto que seja isso de verdade precisa de escape. */
-function escapeText(text: string): string {
-  return text.replace(/_(?=x[0-9A-Fa-f]{4}_)/g, "_x005F_");
+function* later(create: () => string): Generator<string> {
+  yield create();
 }

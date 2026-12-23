@@ -62,7 +62,7 @@ export async function readXlsx(bytes: Uint8Array): Promise<ReadResult> {
 }
 
 async function readDocument(bytes: Uint8Array): Promise<ReadResult> {
-  const archive = await Archive.open(bytes);
+  const archive = Archive.open(bytes);
   const losses = new LossList();
   const { sheets, uses1904 } = await readWorkbook(archive, losses);
   const parts = await readShared(archive);

@@ -1,6 +1,6 @@
 import { compileWorkbook, type WorkbookInput } from "@xlsx-copilot/core";
 import { writeXlsx } from "@xlsx-copilot/writer";
-import JSZip from "jszip";
+import { createZip, openZip } from "@xlsx-copilot/zip";
 import { describe, expect, it } from "vitest";
 import { readXlsx } from "../src/index.ts";
 import { parseTree } from "../src/xml.ts";
@@ -19,9 +19,8 @@ async function write(charts: ChartInput[], others: WorkbookInput["sheets"] = [])
 }
 /** Grava, troca partes do XML e lê de novo. */
 async function reread(charts: ChartInput[], change: (path: string, xml: string) => string = (_, xml) => xml) {
-  const zip = await JSZip.loadAsync(await write(charts));
-  for (const path of Object.keys(zip.files).filter((name) => name.endsWith(".xml"))) zip.file(path, change(path, await zip.file(path)!.async("string")));
-  const { spec, losses } = await readXlsx(await zip.generateAsync({ type: "uint8array" }));
+  const files = await Promise.all(openZip(await write(charts)).map(async ({ path, text }) => ({ path, content: change(path, await text()) })));
+  const { spec, losses } = await readXlsx(await createZip(files));
   return { charts: spec.sheets[0]!.charts ?? [], losses: losses.map(({ code }) => code) };
 }
 const inChart = (change: (xml: string) => string) => (path: string, xml: string) => (path.includes("/charts/") ? change(xml) : xml);
@@ -39,13 +38,13 @@ describe("gráficos em arquivos", () => {
   });
 
   it("grava um XML bem formado, com as partes ligadas", async () => {
-    const zip = await JSZip.loadAsync(await write([{ id: "a", type: "line", at: "E1", series }, { id: "b", type: "pie", at: "E20", series }], [{ name: "Outra", charts: [{ id: "a", type: "bar", at: "A1", series: [{ values: "'Dados de maio'!B2:B4" }] }] }]));
-    const names = Object.keys(zip.files);
-    expect(names.filter((name) => /charts\/|drawings\/[^_]/.test(name) && !name.endsWith("/")).sort()).toEqual(["xl/charts/chart1.xml", "xl/charts/chart2.xml", "xl/charts/chart3.xml", "xl/drawings/drawing1.xml", "xl/drawings/drawing2.xml"]);
-    const types = await zip.file("[Content_Types].xml")!.async("string");
+    const entries = openZip(await write([{ id: "a", type: "line", at: "E1", series }, { id: "b", type: "pie", at: "E20", series }], [{ name: "Outra", charts: [{ id: "a", type: "bar", at: "A1", series: [{ values: "'Dados de maio'!B2:B4" }] }] }]));
+    const text = (path: string) => entries.find((entry) => entry.path === path)!.text();
+    expect(entries.map(({ path }) => path).filter((path) => /charts\/|drawings\/[^_]/.test(path)).sort()).toEqual(["xl/charts/chart1.xml", "xl/charts/chart2.xml", "xl/charts/chart3.xml", "xl/drawings/drawing1.xml", "xl/drawings/drawing2.xml"]);
+    const types = await text("[Content_Types].xml");
     expect(types.match(/drawingml\.chart\+xml/g)).toHaveLength(3);
-    expect(await zip.file("xl/worksheets/sheet2.xml")!.async("string")).toContain('<drawing r:id="rIdCharts"/></worksheet>');
-    expect(parseTree(await zip.file("xl/charts/chart1.xml")!.async("string")).children).toHaveLength(1);
+    expect(await text("xl/worksheets/sheet2.xml")).toContain('<drawing r:id="rId1"/></worksheet>');
+    expect(parseTree(await text("xl/charts/chart1.xml")).children).toHaveLength(1);
   });
 
   it("cita a outra aba pelo nome", async () => {

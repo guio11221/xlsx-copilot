@@ -18,8 +18,6 @@ aplicativo o desenha em SVG, e o arquivo exportado leva um gráfico nativo do Ex
 
 ## Gravação e leitura
 
-- O ExcelJS não grava gráficos. O `writer` os acrescenta ao arquivo pronto, com o
-  `jszip`, e só quando há algum.
 - O arquivo leva também os valores calculados, para programas que não recalculam.
 - Ao abrir, o que muda de aparência é avisado como gráfico simplificado, e o que não
   dá para mostrar, como gráfico que ficou de fora.

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { compileWorkbook, previewWorkbook, type FreeCell, type WorkbookInput } from "@xlsx-copilot/core";
 import { writeXlsx } from "@xlsx-copilot/writer";
-import JSZip from "jszip";
+import { createZip } from "@xlsx-copilot/zip";
 import { describe, expect, it } from "vitest";
 import { ReadError, readXlsx } from "../src/index.ts";
 
@@ -16,17 +16,17 @@ interface Parts {
 
 /** Monta um xlsx com o XML exato que se quer testar. */
 async function build({ sheets, names = ["Plan1", "Plan2"], strings = "", styles = "", workbook = "", extra = {} }: Parts): Promise<Uint8Array> {
-  const zip = new JSZip();
+  const files = new Map<string, string>();
   const relationship = (id: string, type: string, target: string) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}"/>`;
-  zip.file("_rels/.rels", `<Relationships>${relationship("rId1", "officeDocument", "xl/workbook.xml")}</Relationships>`);
-  zip.file("xl/workbook.xml", `<workbook>${workbook}<sheets>${sheets.map((_, i) => `<sheet name="${names[i]}" sheetId="${i + 1}" r:id="s${i}"/>`).join("")}</sheets></workbook>`);
+  files.set("_rels/.rels", `<Relationships>${relationship("rId1", "officeDocument", "xl/workbook.xml")}</Relationships>`);
+  files.set("xl/workbook.xml", `<workbook>${workbook}<sheets>${sheets.map((_, i) => `<sheet name="${names[i]}" sheetId="${i + 1}" r:id="s${i}"/>`).join("")}</sheets></workbook>`);
   // Nomes de arquivo fora do padrão: o que vale é a ligação, e não o nome.
-  zip.file("xl/_rels/workbook.xml.rels", `<Relationships>${sheets.map((_, i) => relationship(`s${i}`, "worksheet", `/xl/abas/a${i}.xml`)).join("")}</Relationships>`);
-  sheets.forEach((xml, i) => zip.file(`xl/abas/a${i}.xml`, `<?xml version="1.0"?><worksheet>${xml.includes("<sheetData>") ? xml : `<sheetData>${xml}</sheetData>`}</worksheet>`));
-  if (strings) zip.file("xl/sharedStrings.xml", `<sst>${strings}</sst>`);
-  if (styles) zip.file("xl/styles.xml", `<styleSheet>${styles}</styleSheet>`);
-  for (const [name, content] of Object.entries(extra)) zip.file(name, content);
-  return zip.generateAsync({ type: "uint8array" });
+  files.set("xl/_rels/workbook.xml.rels", `<Relationships>${sheets.map((_, i) => relationship(`s${i}`, "worksheet", `/xl/abas/a${i}.xml`)).join("")}</Relationships>`);
+  sheets.forEach((xml, i) => files.set(`xl/abas/a${i}.xml`, `<?xml version="1.0"?><worksheet>${xml.includes("<sheetData>") ? xml : `<sheetData>${xml}</sheetData>`}</worksheet>`));
+  if (strings) files.set("xl/sharedStrings.xml", `<sst>${strings}</sst>`);
+  if (styles) files.set("xl/styles.xml", `<styleSheet>${styles}</styleSheet>`);
+  for (const [name, content] of Object.entries(extra)) files.set(name, content);
+  return createZip([...files].map(([path, content]) => ({ path, content })));
 }
 
 async function read(parts: Parts) {
@@ -239,7 +239,7 @@ describe("arquivos que não abrem", () => {
     ["texto", () => new TextEncoder().encode("nome;valor"), /não é uma planilha/],
     ["vazio", () => new Uint8Array(), /não é uma planilha/],
     ["com senha ou .xls", () => new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]), /senha/],
-    ["outro zip", () => new JSZip().file("a.txt", "a").generateAsync({ type: "uint8array" }), /não é uma planilha/],
+    ["outro zip", () => createZip([{ path: "a.txt", content: "a" }]), /não é uma planilha/],
     ["sem abas", () => build({ sheets: [] }), /nenhuma aba/],
     ["cortado", async () => (await build({ sheets: [""] })).slice(0, 300), /não é uma planilha|danificado/],
   ])("%s", async (_name, make, message) => {

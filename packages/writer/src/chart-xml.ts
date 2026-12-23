@@ -1,4 +1,5 @@
 import { inkOn, toNumberFormat, type ChartData, type CompiledChart, type CompiledChartSeries, type NumericFormat } from "@xlsx-copilot/core";
+import { escapeXml as escape, HEADER, RELATIONSHIPS } from "./xml.ts";
 
 /** Cores dos textos, das linhas de grade e dos eixos, as mesmas da tela. */
 const INK = "595959";
@@ -19,8 +20,7 @@ const VALUE_AXIS = 222_222_222;
 export function chartXml(chart: CompiledChart): string {
   const isRound = chart.type === "pie" || chart.type === "doughnut";
   return (
-    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
-    `<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+    `${HEADER}<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${RELATIONSHIPS}">` +
     `<c:roundedCorners val="0"/>` +
     `<c:chart>` +
     (chart.title ? title(chart.title, 1400, TITLE_INK) : "") +
@@ -178,6 +178,3 @@ const textStyle = (size: number, color: string): string =>
 
 const fill = (color: string, opacity = 100): string =>
   `<a:solidFill><a:srgbClr val="${color}"${opacity === 100 ? "/" : `><a:alpha val="${opacity * 1000}"/></a:srgbClr`}></a:solidFill>`;
-
-const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
-const escape = (text: string): string => text.replace(/[&<>"]/g, (character) => ESCAPES[character]!);

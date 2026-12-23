@@ -25,6 +25,7 @@ Requer Node 24 ou mais novo.
 - `packages/core`: validação, fórmulas e compilação em células
 - `packages/writer`: gravação do arquivo
 - `packages/reader`: leitura de planilhas existentes
+- `packages/zip`: o arquivo ZIP que embrulha o xlsx
 - `docs/decisoes`: por que o projeto é assim
 
 ## Convenções

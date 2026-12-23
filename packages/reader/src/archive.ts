@@ -1,4 +1,4 @@
-import JSZip from "jszip";
+import { openZip, ZipError, type ZipEntry } from "@xlsx-copilot/zip";
 import { ReadError } from "./read-error.ts";
 import { readXml } from "./xml.ts";
 
@@ -15,34 +15,28 @@ export interface Relationship {
 /** O xlsx é um ZIP com vários XML dentro, ligados por arquivos de relações. */
 export class Archive {
   readonly names: readonly string[];
-  readonly #files = new Map<string, JSZip.JSZipObject>();
+  readonly #files = new Map<string, ZipEntry>();
 
-  private constructor(zip: JSZip) {
-    let expanded = 0;
-    for (const file of Object.values(zip.files)) {
-      if (file.dir) continue;
-      this.#files.set(file.name.replace(/^\//, "").toLowerCase(), file);
-      // O JSZip guarda o tamanho, mas não o declara nos tipos.
-      expanded += (file as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize ?? 0;
-    }
+  private constructor(entries: readonly ZipEntry[]) {
+    for (const entry of entries) this.#files.set(entry.path.replace(/^\//, "").toLowerCase(), entry);
+    // Um tamanho declarado menor que o verdadeiro não passa: a leitura de cada parte para nele.
+    const expanded = entries.reduce((total, { size }) => total + size, 0);
     if (expanded > MAX_EXPANDED) throw new ReadError("O arquivo é grande demais para ser aberto.");
     this.names = [...this.#files.keys()];
   }
 
   /** @throws {ReadError} */
-  static async open(bytes: Uint8Array): Promise<Archive> {
+  static open(bytes: Uint8Array): Archive {
     if (bytes.length > MAX_FILE) throw new ReadError(`O arquivo tem mais de ${MAX_FILE / MB} MB, o máximo que dá para abrir.`);
     // Este começo identifica o formato antigo, também usado para guardar arquivos com senha.
     if (bytes[0] === 0xd0 && bytes[1] === 0xcf) {
       throw new ReadError("O arquivo está protegido por senha ou é do formato antigo (.xls). No Excel, salve uma cópia sem senha como .xlsx.");
     }
-    let zip: JSZip;
     try {
-      zip = await JSZip.loadAsync(bytes);
-    } catch {
-      throw new ReadError("O arquivo não é uma planilha .xlsx ou está danificado.");
+      return new Archive(openZip(bytes));
+    } catch (error) {
+      throw error instanceof ZipError ? new ReadError("O arquivo não é uma planilha .xlsx ou está danificado.") : error;
     }
-    return new Archive(zip);
   }
 
   /** Conteúdo de uma parte, ou `null` se ela não existir. */
@@ -50,9 +44,9 @@ export class Archive {
     const file = this.#files.get(path.toLowerCase());
     if (!file) return null;
     try {
-      return (await file.async("string")).replace(/^\uFEFF/, "");
-    } catch {
-      throw new ReadError("O arquivo está danificado.");
+      return await file.text();
+    } catch (error) {
+      throw error instanceof ZipError ? new ReadError("O arquivo está danificado.") : error;
     }
   }
 

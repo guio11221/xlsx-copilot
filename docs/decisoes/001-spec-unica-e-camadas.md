@@ -6,9 +6,10 @@ a mesma função, `compileWorkbook`. O código é TypeScript em todas as partes.
 | Pacote | Faz | Não pode |
 |---|---|---|
 | `spec` | Define e confere a forma do documento | Ter regra de negócio |
-| `core` | Valida o significado, calcula e transforma em células | Conhecer HTTP, tela ou ExcelJS |
+| `core` | Valida o significado, calcula e transforma em células | Conhecer HTTP, tela ou o arquivo xlsx |
 | `writer` | Grava as células em xlsx | Validar ou decidir regras |
 | `reader` | Traduz um xlsx existente para o documento | Acessar o disco ou calcular |
+| `zip` | Grava e lê o arquivo que embrulha o xlsx, para `writer` e `reader` | Conhecer planilhas |
 
 O sentido é `apps → writer e reader → core → spec`, garantido pelo `eslint.config.js`.
 
