@@ -1,52 +1,90 @@
-/* Janela de abertura, de 598 × 340. A animação inteira precisa caber em MIN_TIME,
+/* Janela de abertura, de 720 × 420. A animação inteira precisa caber em MIN_TIME,
    de electron/splash.ts, que também muda --done e --step. */
-@property --done { syntax: "<number>"; inherits: true; initial-value: 0; }
-:root { --done: 0; --step: "Abrindo…"; --width: 46px; --height: 22px; }
+:root { --done: 0; --step: "Abrindo…"; --cell: 52px; --rise: 26px; --ground: #0e3322; --ease: cubic-bezier(0.2, 0.8, 0.2, 1); }
 * { box-sizing: border-box; margin: 0; }
 body {
   position: relative;
   height: 100vh;
   overflow: hidden;
-  background: #12402a;
+  background: var(--ground);
   color: #fff;
   font: 12px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   user-select: none;
   cursor: default;
 }
-h1 { position: absolute; top: 34px; left: 32px; font: 600 40px/1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -0.02em; }
-p { position: absolute; top: 86px; left: 34px; color: #a9c8b7; }
 
-/* O chão das colunas fica logo acima do rodapé. */
-.cells { position: absolute; right: 0; bottom: 40px; left: 0; height: calc(var(--height) * 9); }
-.cells i {
-  --time: calc(var(--cells) * 55ms);
+/* A cena em 3D. O chão é opaco: antes de subir, cada coluna está escondida embaixo dele. */
+/* A opacidade muda aqui, e não na planilha: nela, achataria as colunas. */
+.scene { position: absolute; inset: 0; perspective: 1100px; animation: appear 0.6s backwards; }
+.sheet {
   position: absolute;
-  bottom: 0;
-  left: calc(var(--at) * var(--width));
-  width: var(--width);
-  height: calc(var(--cells) * var(--height));
-  /* Cada célula, com a linha de grade embaixo e à direita. */
+  top: -330px;
+  left: -170px;
+  width: calc(var(--cell) * 24);
+  height: calc(var(--cell) * 22);
   background:
-    linear-gradient(to right, transparent calc(100% - 1px), #12402a 0) 0 0 / 100% var(--height),
-    linear-gradient(to top, #12402a 1px, transparent 0) 0 0 / 100% var(--height),
-    color-mix(in srgb, #2f8557 calc(var(--at) * 8.33%), #1f5a3d);
-  /* Cresce de célula em célula, e não de forma contínua. */
-  animation: fill var(--time) calc(0.12s + var(--at) * 55ms) steps(var(--cells), end) backwards;
+    linear-gradient(to right, #1f5a3d 1px, transparent 0) 0 0 / var(--cell) var(--cell),
+    linear-gradient(to bottom, #1f5a3d 1px, transparent 0) 0 0 / var(--cell) var(--cell),
+    var(--ground);
+  transform: rotateX(56deg) rotateZ(-34deg);
+  transform-style: preserve-3d;
+  animation: turn 2.3s var(--ease) backwards;
 }
-.cells b {
+.sheet i {
+  --height: calc(var(--h) * var(--rise));
+  --tone: calc(var(--x) * 11%);
   position: absolute;
-  bottom: calc(var(--height) * 7);
-  left: calc(var(--width) * 12 - 1px);
-  width: calc(var(--width) + 1px);
-  height: calc(var(--height) + 1px);
-  background: #6fdc9b;
-  border: 2px solid #fff;
-  animation: appear 0.15s 1.24s backwards;
+  top: calc(var(--cell) * (9 + var(--y) * 2) + 1px);
+  left: calc(var(--cell) * (9 + var(--x)) + 1px);
+  width: calc(var(--cell) - 1px);
+  height: calc(var(--cell) - 1px);
+  background: color-mix(in srgb, #4fae7a var(--tone), #2f7a52);
+  transform: translateZ(var(--height));
+  transform-style: preserve-3d;
+  animation: rise 0.75s calc(0.35s + var(--x) * 80ms + var(--y) * 110ms) var(--ease) backwards;
 }
-footer { position: absolute; right: 0; bottom: 0; left: 0; height: 40px; padding: 0 32px; background: #0d3220; color: #a9c8b7; line-height: 40px; }
-footer::before { content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 2px; background: #6fdc9b; transform: scaleX(var(--done)); transform-origin: left; transition: transform 0.3s; }
+/* As duas faces que a câmera vê, penduradas no topo. */
+.sheet i::before, .sheet i::after { content: ""; position: absolute; }
+.sheet i::before { top: 100%; left: 0; width: 100%; height: var(--height); background: color-mix(in srgb, #2c7650 var(--tone), #1b5638); transform: rotateX(-90deg); transform-origin: top; }
+.sheet i::after { top: 0; right: 100%; width: var(--height); height: 100%; background: color-mix(in srgb, #215f40 var(--tone), #15472e); transform: rotateY(-90deg); transform-origin: right; }
+.sheet .chosen { background: #8df0b4; }
+.sheet .chosen::before { background: #5cc98a; }
+.sheet .chosen::after { background: #46a870; }
+
+h1 {
+  position: absolute;
+  top: 40px;
+  left: 36px;
+  padding: 8px 16px 12px;
+  background: var(--ground);
+  border: 2px solid #8df0b4;
+  font: 600 42px/1.1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: -0.02em;
+  animation: select 0.35s 0.15s var(--ease) backwards;
+}
+/* A alça de preenchimento, no canto da seleção. */
+h1::after { content: ""; position: absolute; right: -6px; bottom: -6px; width: 9px; height: 9px; background: #8df0b4; border: 1px solid var(--ground); }
+h1 span { display: block; animation: type 0.75s 0.45s steps(12, end) backwards; }
+p { position: absolute; top: 122px; left: 38px; color: #a9c8b7; animation: appear 0.4s 1.2s backwards; }
+
+footer { position: absolute; right: 0; bottom: 0; left: 0; height: 44px; padding: 0 36px; background: #0a2719; color: #a9c8b7; line-height: 46px; }
+/* O andamento, em 36 células. */
+footer::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 4px;
+  background: repeating-linear-gradient(to right, #8df0b4 0 19px, #0a2719 0 20px);
+  clip-path: inset(0 calc(100% - var(--done) * 100%) 0 0);
+  transition: clip-path 0.5s var(--ease);
+}
 footer::after { content: var(--step); }
 
-@keyframes fill { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+@keyframes turn { from { transform: rotateX(38deg) rotateZ(-46deg); } }
+@keyframes rise { from { transform: translateZ(-1px); } }
+@keyframes select { from { opacity: 0; transform: scale(1.12); } }
+@keyframes type { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes appear { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

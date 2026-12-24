@@ -25,7 +25,7 @@ export function createMenu(send: (command: MenuCommand) => void, isDevelopment: 
         item("&Salvar", "save", "CmdOrCtrl+S"),
         item("Salvar &como…", "saveAs", "CmdOrCtrl+Shift+S"),
         { type: "separator" },
-        item("&Exportar para Excel…", "export", "CmdOrCtrl+E"),
+        item("&Exportar uma cópia…", "export", "CmdOrCtrl+E"),
         { type: "separator" },
         { label: "Sai&r", role: "close", accelerator: "Alt+F4" },
       ],

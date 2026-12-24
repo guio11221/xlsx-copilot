@@ -62,8 +62,8 @@ uma coluna calculada e uma linha de total:
 }
 ```
 
-Os projetos salvos pelo aplicativo usam esse mesmo formato. Dá para montar o modelo na
-tela, com cores e gráficos, e deixar seu sistema trocar só as linhas.
+O aplicativo exporta esse mesmo formato. Dá para montar o modelo na tela, com cores e
+gráficos, exportá-lo em JSON e deixar seu sistema trocar só as linhas.
 
 Veja [como usar a API](docs/api.md) e [os campos do documento](docs/documento.md).
 

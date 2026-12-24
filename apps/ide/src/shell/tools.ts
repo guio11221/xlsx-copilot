@@ -98,9 +98,9 @@ export function useTools(context: ToolContext) {
   const file = group({
     new: { label: "Nova planilha", shortcut: "Ctrl+N", icon: "projectFile", words: "criar documento em branco", run: () => onFile("new") },
     open: { label: "Abrir planilha", shortcut: "Ctrl+O", icon: "open", words: "arquivo importar xls csv", run: () => onFile("open") },
-    save: { label: "Salvar", shortcut: "Ctrl+S", icon: "save", words: "gravar", run: () => onFile("save") },
+    save: { label: "Salvar", shortcut: "Ctrl+S", icon: "save", words: "gravar xlsx excel", run: () => onFile("save") },
     saveAs: { label: "Salvar como", shortcut: "Ctrl+Shift+S", icon: "saveAs", words: "gravar copia outro nome", run: () => onFile("saveAs") },
-    export: { label: "Exportar .xlsx", shortcut: "Ctrl+E", icon: "exportFile", disabled: !context.canExport, words: "excel gerar arquivo", run: () => onFile("export") },
+    export: { label: "Exportar uma cópia", shortcut: "Ctrl+E", icon: "exportFile", disabled: !context.canExport, words: "excel gerar arquivo xlsx json api modelo", run: () => onFile("export") },
     undo: { label: "Desfazer", shortcut: "Ctrl+Z", icon: "undo", disabled: !context.canUndo, words: "voltar", run: () => onFile("undo") },
     redo: { label: "Refazer", shortcut: "Ctrl+Y", icon: "redo", disabled: !context.canRedo, words: "repetir", run: () => onFile("redo") },
   });

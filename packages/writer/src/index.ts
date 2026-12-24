@@ -1,4 +1,4 @@
-import { formatRange, printSheetPrefix, type Area, type CompiledSheet, type CompiledWorkbook } from "@xlsx-copilot/core";
+import { EMBEDDED_PATH, embedDocument, formatRange, printSheetPrefix, type Area, type CompiledSheet, type CompiledWorkbook, type WorkbookSpec } from "@xlsx-copilot/core";
 import { createZip } from "@xlsx-copilot/zip";
 import { ChartParts } from "./charts.ts";
 import { Package, type Relationship } from "./package.ts";
@@ -10,8 +10,13 @@ import { escapeXml, HEADER, MAIN, RELATIONSHIPS } from "./xml.ts";
 /** Tipo do arquivo, para respostas HTTP e downloads no navegador. */
 export const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
+export interface WriteOptions {
+  /** O documento de origem, para guardar no arquivo. Com ele, reabrir no aplicativo devolve também as tabelas e os totais. */
+  document?: WorkbookSpec;
+}
+
 /** Grava uma planilha compilada em um arquivo xlsx, na memória. */
-export async function writeXlsx({ sheets }: CompiledWorkbook): Promise<Uint8Array> {
+export async function writeXlsx({ sheets }: CompiledWorkbook, { document }: WriteOptions = {}): Promise<Uint8Array> {
   const file = new Package();
   const charts = new ChartParts(file);
   const styles = new StyleTable();
@@ -23,6 +28,7 @@ export async function writeXlsx({ sheets }: CompiledWorkbook): Promise<Uint8Arra
     ...links,
     { id: `rId${sheets.length + 1}`, type: "styles", target: "styles.xml" },
     { id: `rId${sheets.length + 2}`, type: "sharedStrings", target: "sharedStrings.xml" },
+    ...(document ? [{ id: `rId${sheets.length + 3}`, type: "customXml" as const, target: `../${EMBEDDED_PATH}` }] : []),
   ]);
   for (const [index, sheet] of sheets.entries()) {
     const drawing = sheet.charts.length > 0 ? charts.add(sheet.charts) : undefined;
@@ -33,6 +39,8 @@ export async function writeXlsx({ sheets }: CompiledWorkbook): Promise<Uint8Arra
   // os textos aparecem. Por isso as duas listas vêm depois e só então são lidas.
   file.add("xl/styles.xml", "spreadsheetml.styles", later(() => styles.xml()));
   file.add("xl/sharedStrings.xml", "spreadsheetml.sharedStrings", strings.xml());
+  // Por último, porque resume todas as outras partes.
+  if (document) file.attach(EMBEDDED_PATH, (parts) => embedDocument(document, parts));
   return createZip(file.files());
 }
 

@@ -18,6 +18,8 @@ export { formatGeneral, formatValue, type FormattedValue } from "./excel/format-
 export { displayCell, displayValue } from "./excel/display.ts";
 export { showValue, toNumberFormat } from "./excel/number-format.ts";
 export { EXCEL } from "./excel/limits.ts";
+export { compileDraft } from "./compile/draft.ts";
+export { EMBEDDED_PATH, embedDocument, readEmbeddedDocument, type PartRecord } from "./excel/embedded.ts";
 export { adjustFormula, mapReferences, qualifyFormula, renameSheetInFormula, type ReferenceChange } from "./formula/adjust.ts";
 export { walk, type CellReference, type Expression } from "./formula/ast.ts";
 export { FUNCTIONS, type FunctionName } from "./formula/functions.ts";

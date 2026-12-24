@@ -7,8 +7,8 @@ O nosso formato guarda menos do que o Excel, e alguma perda é inevitável. O qu
 acontecer é ela passar sem aviso. Foi por isso que escrevemos o leitor: as bibliotecas prontas
 descartam partes do arquivo sem dizer quais.
 
-A planilha abre como um documento novo. Salvar pergunta onde gravar, e Exportar sugere
-"Nome (editado).xlsx", para o original não ser trocado por uma versão com menos coisas.
+A planilha abre como um documento novo, a não ser que o próprio aplicativo a tenha salvo
+([decisão 006](006-aplicativo.md)). Salvar pergunta onde gravar e sugere "Nome (editado).xlsx", para o original não ser trocado por uma versão com menos coisas.
 
 As fórmulas que o motor conhece são refeitas e comparadas com o resultado gravado; as
 diferenças entram na lista. As que ele não conhece viram o último valor. Se faltar uma

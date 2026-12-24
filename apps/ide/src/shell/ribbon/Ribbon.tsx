@@ -71,13 +71,12 @@ export function Ribbon(props: RibbonProps) {
           ))}
         <button
           type="button"
-          className="export"
-          disabled={tools.export.disabled}
-          title={tools.export.disabled ? "Corrija os problemas para exportar" : "Gerar o arquivo do Excel (Ctrl+E)"}
+          className="save"
+          title="Salvar em .xlsx (Ctrl+S)"
           onPointerDown={(event) => event.preventDefault()}
-          onClick={() => tools.export.run({ x: 0, y: 0 })}
+          onClick={() => tools.save.run({ x: 0, y: 0 })}
         >
-          Exportar .xlsx
+          Salvar
         </button>
       </div>
       {isOpen && (

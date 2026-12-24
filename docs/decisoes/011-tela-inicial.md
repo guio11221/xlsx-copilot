@@ -7,11 +7,12 @@ procurar de novo o arquivo de ontem.
 ## Abertura
 
 É uma janela à parte (`electron/splash.ts`), que aparece enquanto a principal carrega
-escondida. Fica no mínimo 1,6 segundo, o tempo da animação. Se a principal não ficar pronta em
+escondida. Fica no mínimo 2,3 segundos, o tempo da animação. Se a principal não ficar pronta em
 10 segundos, ela aparece assim mesmo.
 
 `splash.html` não tem nenhum script. A barra de andamento acompanha o carregamento de verdade: o
-processo principal muda uma variável de estilo da página a cada etapa. Com a redução de movimento ligada no Windows, não há
+processo principal muda uma variável de estilo da página a cada etapa. As colunas em 3D também
+são só CSS. Com a redução de movimento ligada no Windows, não há
 animação.
 
 ## Tela inicial

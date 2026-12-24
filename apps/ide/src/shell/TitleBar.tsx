@@ -5,7 +5,8 @@ import { ToolSearch } from "./ToolSearch.tsx";
 
 interface TitleBarProps {
   name: string;
-  unsaved: boolean;
+  /** Ao lado do nome: se está salvo, por salvar ou sendo salvo. */
+  status: string;
   tools: Tools;
   places: ComponentProps<typeof ToolSearch>["places"];
   searchRef: Ref<HTMLInputElement>;
@@ -13,7 +14,7 @@ interface TitleBarProps {
 }
 
 /** Barra de título da janela, com os comandos mais usados e a pesquisa. Arrastá-la move a janela. */
-export function TitleBar({ name, unsaved, tools, places, searchRef, onLeave }: TitleBarProps) {
+export function TitleBar({ name, status, tools, places, searchRef, onLeave }: TitleBarProps) {
   return (
     <header className="title-bar">
       <div className="quick-access" role="toolbar" aria-label="Acesso rápido">
@@ -23,7 +24,7 @@ export function TitleBar({ name, unsaved, tools, places, searchRef, onLeave }: T
       </div>
       <p className="document-name">
         {name}
-        <span>{unsaved ? "Não salvo" : "xlsx-copilot"}</span>
+        <span role="status">{status}</span>
       </p>
       <ToolSearch places={places} inputRef={searchRef} onLeave={onLeave} />
     </header>

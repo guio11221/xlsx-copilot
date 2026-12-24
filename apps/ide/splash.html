@@ -7,25 +7,38 @@
     <link rel="stylesheet" href="/src/splash.css" />
   </head>
   <body>
-    <h1>xlsx-copilot</h1>
-    <p>Versão %VERSION%</p>
-    <!-- Células que se enchem de baixo para cima e viram um gráfico. A última fica selecionada. -->
-    <div class="cells" aria-hidden="true">
-      <i style="--at: 0; --cells: 2"></i>
-      <i style="--at: 1; --cells: 3"></i>
-      <i style="--at: 2; --cells: 2"></i>
-      <i style="--at: 3; --cells: 4"></i>
-      <i style="--at: 4; --cells: 3"></i>
-      <i style="--at: 5; --cells: 4"></i>
-      <i style="--at: 6; --cells: 5"></i>
-      <i style="--at: 7; --cells: 4"></i>
-      <i style="--at: 8; --cells: 6"></i>
-      <i style="--at: 9; --cells: 5"></i>
-      <i style="--at: 10; --cells: 7"></i>
-      <i style="--at: 11; --cells: 6"></i>
-      <i style="--at: 12; --cells: 8"></i>
-      <b></b>
+    <!-- Uma planilha vista de cima, de onde as colunas de um gráfico sobem. -->
+    <div class="scene" aria-hidden="true">
+      <div class="sheet">
+        <i style="--x: 0; --y: 0; --h: 1"></i>
+        <i style="--x: 1; --y: 0; --h: 2"></i>
+        <i style="--x: 2; --y: 0; --h: 2"></i>
+        <i style="--x: 3; --y: 0; --h: 3"></i>
+        <i style="--x: 4; --y: 0; --h: 3"></i>
+        <i style="--x: 5; --y: 0; --h: 4"></i>
+        <i style="--x: 6; --y: 0; --h: 5"></i>
+        <i style="--x: 7; --y: 0; --h: 6" class="chosen"></i>
+        <i style="--x: 0; --y: 1; --h: 1"></i>
+        <i style="--x: 1; --y: 1; --h: 1"></i>
+        <i style="--x: 2; --y: 1; --h: 2"></i>
+        <i style="--x: 3; --y: 1; --h: 2"></i>
+        <i style="--x: 4; --y: 1; --h: 3"></i>
+        <i style="--x: 5; --y: 1; --h: 3"></i>
+        <i style="--x: 6; --y: 1; --h: 4"></i>
+        <i style="--x: 7; --y: 1; --h: 5"></i>
+        <i style="--x: 0; --y: 2; --h: 1"></i>
+        <i style="--x: 1; --y: 2; --h: 1"></i>
+        <i style="--x: 2; --y: 2; --h: 1"></i>
+        <i style="--x: 3; --y: 2; --h: 2"></i>
+        <i style="--x: 4; --y: 2; --h: 2"></i>
+        <i style="--x: 5; --y: 2; --h: 3"></i>
+        <i style="--x: 6; --y: 2; --h: 3"></i>
+        <i style="--x: 7; --y: 2; --h: 4"></i>
+      </div>
     </div>
+    <!-- O nome é digitado em uma célula selecionada. -->
+    <h1><span>xlsx-copilot</span></h1>
+    <p>Versão %VERSION%</p>
     <!-- O andamento e o texto vêm de electron/splash.ts. -->
     <footer role="status"></footer>
   </body>

@@ -15,7 +15,7 @@ programas deste computador e sem chave. Para abrir na rede, veja [Configuração
 
 ## Gerar uma planilha
 
-O corpo é o [documento](documento.md) em JSON, igual ao projeto salvo pelo aplicativo. O
+O corpo é o [documento](documento.md) em JSON, igual ao modelo que o aplicativo exporta. O
 nome do arquivo devolvido pode ir em `?filename=`.
 
 ```sh
@@ -48,7 +48,7 @@ Para mexer na planilha antes de gerar o `.xlsx`, peça `/v1/convert/document`, a
 
 ## Usar um modelo do aplicativo
 
-Monte a planilha no aplicativo e salve o projeto. No seu sistema, troque só as linhas da
+Monte a planilha no aplicativo e use *Exportar uma cópia*, com o tipo "Modelo para a API". No seu sistema, troque só as linhas da
 tabela antes de enviar: as fórmulas, os totais e o que vem embaixo se ajustam à
 quantidade nova.
 

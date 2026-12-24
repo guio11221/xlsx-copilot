@@ -11,6 +11,8 @@ export interface ZipEntry {
   path: string;
   /** Tamanho aberto, que o ZIP declara. A leitura para se ele for mentira. */
   size: number;
+  /** A soma de conferência do conteúdo, que muda se ele mudar. */
+  crc: number;
   /** @throws {ZipError} */
   bytes(): Promise<Uint8Array<ArrayBuffer>>;
   /** O conteúdo em UTF-8. @throws {ZipError} */
@@ -123,7 +125,7 @@ function createEntry(file: Uint8Array, view: DataView, path: string, { flags, me
     if (content.length !== size || crc32(content) !== crc) throw new ZipError("O arquivo está danificado.");
     return content;
   };
-  return { path, size, bytes, text: async () => new TextDecoder().decode(await bytes()) };
+  return { path, size, crc, bytes, text: async () => new TextDecoder().decode(await bytes()) };
 }
 
 /** Descomprime até o tamanho declarado. Parar ali impede que um arquivo pequeno encha a memória. */

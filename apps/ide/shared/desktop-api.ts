@@ -13,7 +13,10 @@ export type OpenResult =
   | { status: "xlsx"; name: string; bytes: Uint8Array }
   | { status: "failed"; message: string };
 
-export type SaveResult = { status: "saved"; name: string } | { status: "failed"; message: string } | { status: "canceled" };
+/** Onde salvar. O conteúdo é preparado depois, para o usuário não esperar antes da pergunta. */
+export type SaveTarget = { status: "chosen"; fileName: string } | { status: "failed"; message: string } | { status: "canceled" };
+
+export type SaveResult = { status: "saved"; name: string; fileName: string } | { status: "failed"; message: string } | { status: "canceled" };
 
 /** Um arquivo da lista de recentes. O caminho serve só para mostrar: para abrir, usa-se o `id`. */
 export interface RecentFile {
@@ -52,13 +55,15 @@ export interface DesktopApi {
   chooseDropped(file: File): Promise<ChosenFile>;
   /** Lê o arquivo escolhido por último. */
   readChosen(): Promise<OpenResult>;
-  /** Avisa que o arquivo lido virou o documento atual. Uma planilha não é um projeto: salvar pergunta onde. */
-  finishOpen(): Promise<void>;
+  /** Avisa que o arquivo lido virou o documento atual. Se ele não foi salvo pelo aplicativo (`isOwn`), salvar pergunta onde. */
+  finishOpen(options: { isOwn: boolean }): Promise<void>;
   pinRecent(id: string, pinned: boolean): Promise<void>;
   /** Tira da lista, sem mexer no arquivo. */
   removeRecent(id: string): Promise<void>;
-  /** Grava no arquivo atual. Sem arquivo atual, ou com `as`, pergunta onde. */
-  saveProject(spec: WorkbookSpec, options: { as: boolean }): Promise<SaveResult>;
+  /** Decide onde salvar: no arquivo atual ou, sem um ou com `as`, onde o usuário escolher. */
+  chooseSaveTarget(options: { as: boolean }): Promise<SaveTarget>;
+  /** Grava o .xlsx no lugar decidido por último, que passa a ser o arquivo atual. */
+  saveDocument(bytes: Uint8Array): Promise<SaveResult>;
   /** Esquece o arquivo atual, para o próximo salvamento perguntar onde. */
   startNewProject(): Promise<void>;
   /** Pergunta quais arquivos converter. Vazio se o usuário desistir. */
@@ -68,7 +73,8 @@ export interface DesktopApi {
   saveConversion(id: string, bytes: Uint8Array): Promise<{ status: "saved"; fileName: string } | Failed>;
   /** Abre a pasta do arquivo convertido, com ele selecionado. */
   showConversion(id: string): void;
-  exportXlsx(bytes: Uint8Array): Promise<SaveResult>;
+  /** Grava uma cópia, em .xlsx ou como modelo em JSON para a API. O arquivo atual continua o mesmo. */
+  exportCopy(bytes: Uint8Array, spec: WorkbookSpec): Promise<SaveResult>;
   /** Recorta, copia ou cola como o atalho faria. A tela não pode ler a área de transferência sozinha. */
   edit(action: "cut" | "copy" | "paste"): void;
   /** Atualiza o título da janela e o aviso ao fechar. */
@@ -89,6 +95,7 @@ export const CHANNELS = {
   listRecent: "recent:list",
   pinRecent: "recent:pin",
   removeRecent: "recent:remove",
+  chooseSave: "project:choose-save",
   save: "project:save",
   startNew: "project:new",
   export: "project:export",

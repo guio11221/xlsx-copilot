@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import type { WorkbookSpec } from "@xlsx-copilot/core";
 import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell, type FileFilter } from "electron";
-import { CHANNELS, type ChosenFile, type ConversionFile, type Failed, type OpenResult, type SaveResult } from "../shared/desktop-api.ts";
+import { CHANNELS, type ChosenFile, type ConversionFile, type Failed, type OpenResult, type SaveResult, type SaveTarget } from "../shared/desktop-api.ts";
 import { FileError, isOpenable, isSpreadsheet, projectName, readProject, readSpreadsheetFile, writeBeside, writeProject, writeSafely } from "./files.ts";
 import { createMenu } from "./menu.ts";
 import { RecentFiles } from "./recent.ts";
@@ -14,7 +14,7 @@ import { openWithSplash } from "./splash.ts";
  */
 
 const UNTITLED = "Sem título";
-const PROJECT_FILES: FileFilter[] = [{ name: "Projeto do xlsx-copilot", extensions: ["json"] }];
+const PROJECT_FILES: FileFilter[] = [{ name: "Modelo para a API", extensions: ["json"] }];
 const SPREADSHEETS: FileFilter[] = [
   { name: "Planilhas do Excel", extensions: ["xlsx", "xlsm", "xlsb", "xls", "xltx", "xltm", "xlt"] },
   { name: "Texto e páginas da Web", extensions: ["csv", "tsv", "txt", "htm", "html"] },
@@ -33,14 +33,17 @@ const TITLE_BAR = { color: "#e9eeeb", height: 36 };
 const recent = new RecentFiles(join(app.getPath("userData"), "recentes.json"));
 
 let window: BrowserWindow;
-let projectPath: string | null = null;
-/** Planilha de onde veio o documento atual. Só serve para sugerir nomes: ela nunca é alterada. */
+/** O .xlsx em que Salvar grava. */
+let documentPath: string | null = null;
+/** Arquivo de outro programa, ou modelo da API, de onde veio o documento atual. Só sugere nomes: ele nunca é alterado sem o usuário pedir. */
 let importedPath: string | null = null;
 /** Arquivo escolhido para abrir, enquanto não toma o lugar do atual. */
 let chosenPath: string | null = null;
+/** Onde o usuário escolheu salvar, enquanto a tela prepara o arquivo. */
+let savePath: string | null = null;
 let unsaved = false;
 
-const currentName = () => projectName(projectPath ?? importedPath ?? UNTITLED);
+const currentName = () => projectName(documentPath ?? importedPath ?? UNTITLED);
 const updateTitle = () => window.setTitle(`${unsaved ? "• " : ""}${currentName()} - xlsx-copilot`);
 
 function createWindow(): void {
@@ -90,15 +93,21 @@ function createWindow(): void {
   else void window.loadFile(join(import.meta.dirname, "renderer", "index.html"));
 }
 
-/** Pergunta onde salvar. Sugere o nome do projeto, na pasta em que ele está. */
-async function askPath(filters: FileFilter[], title: string): Promise<string | null> {
+/** Pergunta onde salvar. Sugere o nome do documento, na pasta em que ele está. */
+async function askPath(filters: FileFilter[], title: string, isCopy = false): Promise<string | null> {
   const extension = filters[0]!.extensions[0]!;
-  const base = (projectPath ?? importedPath ?? UNTITLED).replace(/\.[^.\\/]*$/, "");
+  const base = (documentPath ?? importedPath ?? UNTITLED).replace(/\.[^.\\/]*$/, "");
   // Exportar com o nome da planilha original apagaria o que não foi trazido dela.
   const isOriginal = importedPath !== null && `${base}.${extension}`.toLowerCase() === importedPath.toLowerCase();
-  const defaultPath = `${base}${isOriginal ? " (editado)" : ""}.${extension}`;
+  const suffix = isOriginal ? " (editado)" : isCopy && documentPath ? " (cópia)" : "";
+  const defaultPath = `${base}${suffix}.${extension}`;
   const { filePath, canceled } = await dialog.showSaveDialog(window, { title, filters, defaultPath });
-  return canceled || !filePath ? null : filePath;
+  if (canceled || !filePath) return null;
+  // Com outra extensão, o arquivo teria um conteúdo que o nome não diz.
+  if (!filters.some(({ extensions }) => extensions.includes(extname(filePath).slice(1).toLowerCase()))) {
+    throw new FileError(`O nome precisa terminar em ${filters.map(({ extensions }) => `.${extensions[0]}`).join(" ou ")}.`);
+  }
+  return filePath;
 }
 
 /** Transforma erros de arquivo em resultado. Os demais são defeitos e seguem adiante. */
@@ -141,14 +150,15 @@ ipcMain.handle(CHANNELS.readChosen, () =>
   }),
 );
 
-ipcMain.handle(CHANNELS.finishOpen, async () => {
+ipcMain.handle(CHANNELS.finishOpen, async (_event, { isOwn }: { isOwn: boolean }) => {
   // Só depois de ler: se falhasse, Salvar gravaria por cima do arquivo errado,
   // e um arquivo que não pôde ser lido entraria na lista.
   const path = chosenPath;
   if (!path) return;
   chosenPath = null;
-  importedPath = isSpreadsheet(path) ? path : null;
-  projectPath = importedPath ? null : path;
+  // Só o que o aplicativo salvou pode ser regravado sem perder nada.
+  documentPath = isOwn && extname(path).toLowerCase() === ".xlsx" ? path : null;
+  importedPath = documentPath ? null : path;
   unsaved = false;
   updateTitle();
   await recent.add(path);
@@ -158,31 +168,43 @@ ipcMain.handle(CHANNELS.listRecent, () => recent.list());
 ipcMain.handle(CHANNELS.pinRecent, (_event, id: string, pinned: boolean) => recent.pin(id, pinned === true));
 ipcMain.handle(CHANNELS.removeRecent, (_event, id: string) => recent.remove(id));
 
-ipcMain.handle(CHANNELS.save, (_event, spec: WorkbookSpec, { as }: { as: boolean }) =>
+ipcMain.handle(CHANNELS.chooseSave, (_event, { as }: { as: boolean }) =>
+  tryFile<SaveTarget>(async () => {
+    savePath = as || !documentPath ? await askPath(EXCEL_FILES, "Salvar planilha") : documentPath;
+    return savePath ? { status: "chosen", fileName: basename(savePath) } : { status: "canceled" };
+  }),
+);
+
+ipcMain.handle(CHANNELS.save, (_event, bytes: Uint8Array) =>
   tryFile<SaveResult>(async () => {
-    const path = as || !projectPath ? await askPath(PROJECT_FILES, "Salvar projeto") : projectPath;
+    const path = savePath;
     if (!path) return { status: "canceled" };
-    await writeProject(path, spec);
-    projectPath = path;
+    savePath = null;
+    await writeSafely(path, bytes);
+    documentPath = path;
+    importedPath = null;
     updateTitle();
     await recent.add(path);
-    return { status: "saved", name: currentName() };
+    return { status: "saved", name: currentName(), fileName: basename(path) };
   }),
 );
 
 ipcMain.handle(CHANNELS.startNew, () => {
-  projectPath = null;
+  documentPath = null;
   importedPath = null;
   unsaved = false;
   updateTitle();
 });
 
-ipcMain.handle(CHANNELS.export, (_event, bytes: Uint8Array) =>
+ipcMain.handle(CHANNELS.export, (_event, bytes: Uint8Array, spec: WorkbookSpec) =>
   tryFile<SaveResult>(async () => {
-    const path = await askPath(EXCEL_FILES, "Exportar para Excel");
+    const path = await askPath([...EXCEL_FILES, ...PROJECT_FILES], "Exportar uma cópia", true);
     if (!path) return { status: "canceled" };
-    await writeSafely(path, bytes);
-    return { status: "saved", name: projectName(path) };
+    // A cópia não leva as tabelas e os totais, que o arquivo atual perderia.
+    if (path.toLowerCase() === documentPath?.toLowerCase()) throw new FileError("Este é o arquivo aberto. Para gravar nele, use Salvar.");
+    if (extname(path).toLowerCase() === ".json") await writeProject(path, spec);
+    else await writeSafely(path, bytes);
+    return { status: "saved", name: projectName(path), fileName: basename(path) };
   }),
 );
 

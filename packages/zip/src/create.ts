@@ -4,8 +4,15 @@ import { CENTRAL_HEADER, CENTRAL_SIZE, DEFLATED, END, END_SIZE, LOCAL_HEADER, LO
 /** Um arquivo a gravar. */
 export interface ZipSource {
   path: string;
-  /** Em pedaços, o texto nunca fica inteiro na memória. */
-  content: string | Iterable<string> | Uint8Array<ArrayBuffer>;
+  /** Em pedaços, o texto nunca fica inteiro na memória. Uma função recebe o que já foi gravado antes dele. */
+  content: string | Iterable<string> | Uint8Array<ArrayBuffer> | ((before: readonly WrittenFile[]) => string);
+}
+
+/** Um arquivo que já entrou no ZIP. */
+export interface WrittenFile {
+  path: string;
+  size: number;
+  crc: number;
 }
 
 /** A versão 2.0 do formato, a primeira com DEFLATE e pastas. */
@@ -21,11 +28,13 @@ const CHUNK = 128 * 1024;
 export async function createZip(files: Iterable<ZipSource>): Promise<Uint8Array<ArrayBuffer>> {
   const parts: Uint8Array<ArrayBuffer>[] = [];
   const central: Uint8Array<ArrayBuffer>[] = [];
+  const written: WrittenFile[] = [];
   let offset = 0;
 
   for (const { path, content } of files) {
     const name = new TextEncoder().encode(path);
-    const { data, size, crc, compressedSize } = await compress(content);
+    const { data, size, crc, compressedSize } = await compress(typeof content === "function" ? content(written) : content);
+    written.push({ path, size, crc });
     // Este trecho é igual no começo do arquivo e no índice.
     const common = record(26, (view) => {
       view.setUint16(0, VERSION, true);
@@ -69,7 +78,7 @@ export async function createZip(files: Iterable<ZipSource>): Promise<Uint8Array<
 }
 
 /** Comprime aos poucos, medindo e conferindo o conteúdo no caminho. */
-async function compress(content: ZipSource["content"]) {
+async function compress(content: Exclude<ZipSource["content"], (...args: never[]) => string>) {
   const chunks = content instanceof Uint8Array ? [content].values() : encode(typeof content === "string" ? [content] : content);
   let size = 0;
   let crc = 0;

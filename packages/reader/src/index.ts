@@ -1,4 +1,5 @@
-import { MAX_CHART_POINTS, parseAddress, parseChartRange, parseSpec, type CellValue, type SheetSpec, type WorkbookSpec } from "@xlsx-copilot/core";
+import { EMBEDDED_PATH, MAX_CHART_POINTS, parseAddress, parseChartRange, parseSpec, readEmbeddedDocument, type CellValue, type SheetSpec, type WorkbookSpec } from "@xlsx-copilot/core";
+import { openZip } from "@xlsx-copilot/zip";
 import { Archive } from "./archive.ts";
 import { compareResults } from "./check-results.ts";
 import { readCharts } from "./drawings.ts";
@@ -78,6 +79,22 @@ export async function readSpreadsheet(bytes: Uint8Array, { maxCells = 300_000, n
   }
 }
 
+/**
+ * O documento completo, se o arquivo foi salvo pelo aplicativo e ninguém o
+ * mudou depois. `null` nos outros casos: aí o arquivo é lido como qualquer outro.
+ */
+export async function readSavedDocument(bytes: Uint8Array): Promise<WorkbookSpec | null> {
+  if (bytes.length > MAX_FILE || bytes[0] !== 0x50 || bytes[1] !== 0x4b) return null;
+  try {
+    const entries = openZip(bytes);
+    const own = entries.find(({ path }) => path === EMBEDDED_PATH);
+    return own ? readEmbeddedDocument(await own.text(), entries.filter((entry) => entry !== own)) : null;
+  } catch {
+    // Danificado ou não, quem explica é a leitura comum.
+    return null;
+  }
+}
+
 /** Os formatos novos são o mesmo pacote. O tipo da parte principal diz se por dentro é XML ou binário. */
 async function readPackage(archive: Archive, losses: LossList): Promise<RawWorkbook> {
   const [root] = [...(await archive.relationships("")).values()].filter(({ type }) => type === "officeDocument");
@@ -98,6 +115,8 @@ async function translate(workbook: RawWorkbook, archive: Archive | null, losses:
   for (const [index, sheet] of workbook.sheets.entries()) {
     onProgress({ done: (index / sheetNames.length) * READING_SHARE, sheet: { name: sheet.name, number: index + 1, count: sheetNames.length } });
     const raw = await sheet.read();
+    // Traduzir as células é a segunda metade do trabalho de uma aba.
+    onProgress({ done: ((index + 0.5) / sheetNames.length) * READING_SHARE, sheet: { name: sheet.name, number: index + 1, count: sheetNames.length } });
     count += raw.cells.length;
     if (count > maxCells) throw new ReadError(`O arquivo tem mais de ${maxCells.toLocaleString("pt-BR")} células, o máximo que dá para abrir.`);
     converted.push(new SheetTranslator(sheetNames, converted.length, workbook, losses, results).read(raw));

@@ -62,7 +62,7 @@ export function StartScreen({ hasDocument, canExport, notice, onCommand, onTempl
             <RailButton icon={<Icon name="saveAs" />} label="Salvar como" shortcut="Ctrl+Shift+S" onClick={() => onCommand("saveAs")} />
             <RailButton
               icon={<Icon name="exportFile" />}
-              label="Exportar .xlsx"
+              label="Exportar cópia"
               shortcut={canExport ? "Ctrl+E" : "corrija os problemas primeiro"}
               disabled={!canExport}
               onClick={() => onCommand("export")}
@@ -172,7 +172,7 @@ function RecentList({ onOpen, onBrowse }: { onOpen: (id: string) => void; onBrow
                 {name}
                 <small>{folder}</small>
               </span>
-              <span className="recent-kind">{kind === "xlsx" ? "Excel" : "Projeto"}</span>
+              <span className="recent-kind">{kind === "xlsx" ? "Excel" : "Modelo"}</span>
               <span className="recent-when">{formatWhen(usedAt, now)}</span>
             </button>
             <button

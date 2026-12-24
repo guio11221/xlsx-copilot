@@ -1,7 +1,7 @@
 # O documento
 
 Uma planilha é descrita por um JSON, chamado no código de WorkbookSpec. É o que o
-aplicativo salva como projeto e o que a [API](api.md) recebe.
+aplicativo guarda dentro do `.xlsx`, exporta como modelo e o que a [API](api.md) recebe.
 
 ```json
 { "version": 1, "sheets": [{ "name": "Vendas", "blocks": [], "cells": {} }] }

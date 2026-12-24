@@ -124,6 +124,7 @@ export function App() {
   const nameBox = useRef<HTMLInputElement>(null);
   const toolSearch = useRef<HTMLInputElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const workspace = useRef<HTMLElement>(null);
   /** Coluna em que o usuário começou a andar com Tab. Enter volta a ela, como no Excel. */
   const tabStart = useRef<number | null>(null);
 
@@ -201,7 +202,13 @@ export function App() {
     },
     [load],
   );
-  const { execute, name, unsaved, question, loading } = useProject({ spec, onLoad: loadProject, onUndo: undo, onRedo: redo, onNotice: setNotice, onImport: setImported });
+  const { execute, name, unsaved, question, loading, saving } = useProject({ spec, onLoad: loadProject, onUndo: undo, onRedo: redo, onNotice: setNotice, onImport: setImported });
+
+  // A planilha que acabou de abrir entra no lugar da outra, para a troca ser percebida.
+  useLayoutEffect(() => {
+    if (opened === 0 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    workspace.current?.animate([{ opacity: 0, transform: "translateY(12px)" }, {}], { duration: 320, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" });
+  }, [opened]);
 
   const isDropping = useFileDrop((dropped) => editor.commit() && void execute({ dropped }));
 
@@ -656,7 +663,7 @@ export function App() {
   return (
     <>
       <div className="app" inert={start !== "closed"}>
-        <TitleBar name={name} unsaved={unsaved} tools={tools} places={places} searchRef={toolSearch} onLeave={focusGrid} />
+        <TitleBar name={name} status={saving ? "Salvando…" : unsaved ? "Não salvo" : "xlsx-copilot"} tools={tools} places={places} searchRef={toolSearch} onLeave={focusGrid} />
         <Ribbon tools={tools} actions={actions} charts={charts} view={view} onFile={() => editor.commit() && setStart("open")} onLeave={focusGrid} />
         {panel && <ToolPanel panel={panel} actions={actions} line={borderLine} onLine={setBorderLine} onSymbol={typeSymbol} onClose={closePanel} />}
         {(dialog?.kind === "rowHeight" || dialog?.kind === "columnWidth") && (
@@ -726,7 +733,7 @@ export function App() {
             </button>
           </div>
         )}
-        <main className={painter ? "painting" : undefined}>
+        <main ref={workspace} className={painter ? "painting" : undefined}>
           {findBar !== "closed" && (
             <FindBar
               replaces={findBar === "replace"}

@@ -2,9 +2,9 @@ import type { WorkbookSpec } from "@xlsx-copilot/core";
 import type { Loss } from "@xlsx-copilot/reader";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { ChosenFile, MenuCommand, SaveResult } from "../../shared/desktop-api.ts";
+import type { ChosenFile, MenuCommand } from "../../shared/desktop-api.ts";
 import { INITIAL_DOCUMENT } from "../document/initial.ts";
-import { createXlsx } from "../export/xlsx.ts";
+import { buildXlsx } from "../export/xlsx.ts";
 import { hasOpenDialog } from "../shell/Dialog.tsx";
 import type { Loading } from "./LoadingDialog.tsx";
 import { openXlsx } from "./open-xlsx.ts";
@@ -21,7 +21,7 @@ export interface Notice {
 /** Um comando do menu, um começo escolhido na tela inicial ou um arquivo solto na janela. */
 export type ProjectAction = MenuCommand | { recent: string } | { dropped: File } | { template: WorkbookSpec };
 
-/** Nome mostrado enquanto o projeto não foi salvo. */
+/** Nome mostrado enquanto a planilha não foi salva. */
 const UNTITLED = "Sem título";
 
 export interface ImportReport {
@@ -41,7 +41,7 @@ interface ProjectOptions {
 }
 
 /**
- * Ciclo de vida do projeto: novo, abrir, salvar, exportar e fechar. Cuida de
+ * Ciclo de vida do documento: novo, abrir, salvar, exportar e fechar. Cuida de
  * nunca perder alterações sem perguntar.
  */
 export function useProject({ spec, onLoad, onUndo, onRedo, onNotice: setNotice, onImport }: ProjectOptions) {
@@ -52,9 +52,11 @@ export function useProject({ spec, onLoad, onUndo, onRedo, onNotice: setNotice, 
   const [loading, setLoading] = useState<Loading | null>(null);
   const latest = useRef({ spec, saved, name, loading: null as Loading | null });
   const busy = useRef(false);
-  /** Pediram para sair no meio de uma abertura, que está sendo interrompida. */
-  const closesNext = useRef(false);
-  /** Onde o projeto está gravado e o que já se fez com ele, para a pergunta ao sair ser precisa. */
+  const isSaving = useRef(false);
+  /** Pediram para sair no meio de outra coisa: `now` já respondeu à pergunta sobre salvar; `ask` ainda não. */
+  const closesNext = useRef<"now" | "ask" | null>(null);
+  const [saving, setSaving] = useState(false);
+  /** Se há onde gravar e o que já se fez com ele, para a pergunta ao sair ser precisa. */
   const file = useRef<{ hasFile: boolean; savedAt: number | null; exported: { spec: WorkbookSpec; name: string } | null }>({ hasFile: false, savedAt: null, exported: null });
   const [question, setQuestion] = useState<SaveQuestion | null>(null);
   const unsaved = spec !== saved;
@@ -86,12 +88,18 @@ export function useProject({ spec, onLoad, onUndo, onRedo, onNotice: setNotice, 
   }, []);
 
   const execute = useCallback(
-    async (action: ProjectAction) => {
+    (first: ProjectAction) => {
+      const perform = async (action: ProjectAction): Promise<void> => {
       // Um segundo Ctrl+S com a janela de salvar aberta não deve abrir outra.
       if (busy.current) {
         const { loading: current } = latest.current;
-        if (action !== "close" || !current?.cancel) return;
-        closesNext.current = true;
+        if (action !== "close") return;
+        if (!current?.cancel) {
+          // Uma gravação não é interrompida. A saída espera por ela.
+          if (isSaving.current) closesNext.current = "ask";
+          return;
+        }
+        closesNext.current = "now";
         return current.cancel();
       }
       if (action !== "close" && hasOpenDialog()) return;
@@ -99,21 +107,29 @@ export function useProject({ spec, onLoad, onUndo, onRedo, onNotice: setNotice, 
       finishTyping();
       setNotice(null);
 
-      const report = (result: SaveResult, success: string) => {
-        if (result.status === "saved") setNotice({ kind: "info", text: success });
-        if (result.status === "failed") setNotice({ kind: "error", text: result.message });
-        return result.status === "saved";
-      };
-      const save = async (as: boolean) => {
+      /** @param blocks impede de editar enquanto grava, porque o documento vai sair da tela em seguida */
+      const save = async (as: boolean, blocks = false) => {
         const { spec: current } = latest.current;
-        const result = await window.desktop.saveProject(current, { as });
-        const done = report(result, "Projeto salvo.");
-        if (result.status !== "saved") return done;
+        const target = await window.desktop.chooseSaveTarget({ as });
+        if (target.status === "failed") setNotice({ kind: "error", text: target.message });
+        if (target.status !== "chosen") return false;
+        const { fileName } = target;
+        isSaving.current = true;
+        setSaving(true);
+        if (blocks) setLoading({ title: `Salvando ${fileName}`, step: "Gravando a planilha…", done: null });
+        const { bytes, hasProblems } = await buildXlsx({ spec: current, keepsDocument: true });
+        const result = await window.desktop.saveDocument(bytes);
+        isSaving.current = false;
+        setSaving(false);
+        if (blocks) setLoading(null);
+        if (result.status === "failed") setNotice({ kind: "error", text: `${fileName} não foi salvo. ${result.message}` });
+        if (result.status !== "saved") return false;
+        setNotice({ kind: "info", text: hasProblems ? `${fileName} salvo. Corrija os problemas apontados para ele ficar completo também no Excel.` : `${fileName} salvo.` });
         setName(result.name);
         // Marca o que foi gravado, e não o atual: pode ter havido edição no meio.
         setSaved(current);
         file.current = { ...file.current, hasFile: true, savedAt: Date.now() };
-        return done;
+        return true;
       };
       /** Resolve as alterações pendentes. `false` significa que o usuário desistiu. */
       const canLeave = async (reason: SaveQuestion["reason"]) => {
@@ -123,7 +139,7 @@ export function useProject({ spec, onLoad, onUndo, onRedo, onNotice: setNotice, 
         const exportedTo = exported?.spec === current ? exported.name : null;
         const answer = await new Promise<SaveAnswer>((resolve) => setQuestion({ name: currentName, reason, hasFile, savedAt, exportedTo, answer: resolve }));
         setQuestion(null);
-        return answer === "save" ? save(false) : answer === "discard";
+        return answer === "save" ? save(false, true) : answer === "discard";
       };
       const load = (next: WorkbookSpec, nextName: string, hasFile: boolean) => {
         onLoad(next);
@@ -136,26 +152,26 @@ export function useProject({ spec, onLoad, onUndo, onRedo, onNotice: setNotice, 
         if (chosen.status !== "chosen" || !(await canLeave({ type: "open", fileName: chosen.fileName }))) return;
         const { fileName } = chosen;
         const stop = new AbortController();
-        const show = (step: string, done: number | null) => setLoading({ fileName, step, done, cancel: () => stop.abort() });
+        const show = (step: string, done: number | null) => setLoading({ title: `Abrindo ${fileName}`, step, done, cancel: () => stop.abort() });
         show("Lendo o arquivo…", null);
         const result = await window.desktop.readChosen();
         if (stop.signal.aborted) return;
         if (result.status === "failed") return setNotice({ kind: "error", text: `${fileName} não foi aberto. ${result.message}` });
         const read =
           result.status === "opened"
-            ? { ok: true as const, spec: result.spec, losses: null }
+            ? { ok: true as const, spec: result.spec, losses: [], isOwn: false }
             : await openXlsx(result, { signal: stop.signal, onProgress: ({ done, sheet }) => show(sheet ? describeSheet(sheet) : "Conferindo as fórmulas…", done) });
         if (!read) return;
         if (!read.ok) return setNotice({ kind: "error", text: `${fileName} não foi aberto. ${read.message}` });
         // Daqui em diante a tela fica ocupada calculando. O aviso precisa aparecer antes.
-        setLoading({ fileName, step: "Montando a planilha…", done: 1 });
+        setLoading({ title: `Abrindo ${fileName}`, step: "Montando a planilha…", done: 1 });
         await nextPaint();
-        await window.desktop.finishOpen();
-        load(read.spec, result.name, result.status === "opened");
-        if (read.losses) {
-          onImport({ name: result.name, losses: read.losses });
-          setNotice({ kind: "info", text: "Planilha aberta como cópia. O arquivo original não será alterado." });
-        }
+        await window.desktop.finishOpen({ isOwn: read.isOwn });
+        // Um .xls ou um .csv não guardam o que o aplicativo salva, mesmo que o conteúdo seja nosso.
+        const hasFile = read.isOwn && /\.xlsx$/i.test(fileName);
+        load(read.spec, result.name, hasFile);
+        if (read.losses.length > 0) onImport({ name: result.name, losses: read.losses });
+        if (!hasFile) setNotice({ kind: "info", text: "Aberta como cópia: ao salvar, você escolhe o nome do novo arquivo .xlsx." });
         await nextPaint();
       };
 
@@ -184,13 +200,17 @@ export function useProject({ spec, onLoad, onUndo, onRedo, onNotice: setNotice, 
             break;
           case "export": {
             const { spec: current } = latest.current;
-            const bytes = await createXlsx(current);
-            if (!bytes) {
+            const { bytes, hasProblems } = await buildXlsx({ spec: current, keepsDocument: false });
+            if (hasProblems) {
               setNotice({ kind: "error", text: "Corrija os problemas antes de exportar." });
               break;
             }
-            const result = await window.desktop.exportXlsx(bytes);
-            if (report(result, "Arquivo do Excel exportado.") && result.status === "saved") file.current = { ...file.current, exported: { spec: current, name: `${result.name}.xlsx` } };
+            const result = await window.desktop.exportCopy(bytes, current);
+            if (result.status === "failed") setNotice({ kind: "error", text: result.message });
+            if (result.status === "saved") {
+              setNotice({ kind: "info", text: `Cópia gravada em ${result.fileName}.` });
+              file.current = { ...file.current, exported: { spec: current, name: result.fileName } };
+            }
             break;
           }
           case "undo":
@@ -205,22 +225,27 @@ export function useProject({ spec, onLoad, onUndo, onRedo, onNotice: setNotice, 
         }
       } catch (error) {
         console.error(error);
-        setNotice({ kind: "error", text: "Algo deu errado. Seu projeto continua aberto; tente de novo." });
+        setNotice({ kind: "error", text: "Algo deu errado. Sua planilha continua aberta; tente de novo." });
       } finally {
         setLoading(null);
+        setSaving(false);
+        isSaving.current = false;
         busy.current = false;
-        if (closesNext.current) {
-          closesNext.current = false;
-          window.desktop.closeWindow();
-        }
+        const next = closesNext.current;
+        closesNext.current = null;
+        if (next === "now") window.desktop.closeWindow();
+        // Pode ter havido outra edição durante a gravação.
+        if (next === "ask") void perform("close");
       }
+      };
+      return perform(first);
     },
     [onLoad, onUndo, onRedo, setNotice, onImport],
   );
 
   useEffect(() => window.desktop.onMenuCommand((command) => void execute(command)), [execute]);
 
-  return { execute, name, unsaved: unsaved || typing, question, loading };
+  return { execute, name, unsaved: unsaved || typing, question, loading, saving };
 }
 
 /**

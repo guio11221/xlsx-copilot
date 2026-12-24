@@ -5,17 +5,24 @@ atalhos são os mesmos. Este guia trata do que funciona de outro jeito.
 
 ![Tela inicial, com modelos e arquivos recentes](imagens/inicio.png)
 
-## Projeto e .xlsx
+## Salvar e abrir
 
-O aplicativo trabalha com dois tipos de arquivo.
+*Salvar* (Ctrl+S) grava um `.xlsx`, que abre no Excel. As tabelas, os totais e os tipos das
+colunas vão guardados dentro dele, e ao reabrir no aplicativo tudo volta como estava. Se
+o arquivo for alterado em outro programa, valem as mudanças de lá, e as tabelas passam a ser
+células comuns.
 
-*Salvar* (Ctrl+S) grava o projeto, um arquivo `.json`. É nele que se continua a editar
-depois, e é ele que a [API](api.md) recebe. *Exportar .xlsx* (Ctrl+E) gera o arquivo
-para abrir no Excel ou enviar a alguém.
+Dá para salvar mesmo com problemas apontados. No Excel, o que eles afetam pode aparecer
+incompleto até a correção.
 
-Ao abrir um `.xlsx`, ele vira um projeto novo. Salvar pergunta onde gravar, e Exportar
-sugere outro nome, para o original não ser substituído sem querer. Se algo do arquivo
-não puder ser trazido, uma lista aparece logo na abertura.
+*Exportar uma cópia* (Ctrl+E) grava outro arquivo sem mudar o que está aberto: um `.xlsx`
+sem esses dados guardados, para enviar a alguém, ou o modelo em `.json` que a
+[API](api.md) recebe.
+
+Um arquivo feito em outro programa abre como cópia. O primeiro Salvar pergunta onde gravar
+e sugere outro nome, para o original não ser substituído sem querer. Se algo não puder ser
+trazido, uma lista aparece logo na abertura. Os projetos `.json` de versões anteriores
+também abrem, e passam a ser salvos em `.xlsx`.
 
 Se houver mudanças por salvar, o aplicativo pergunta antes de sair, de abrir outro arquivo
 ou de começar uma planilha nova. Arquivos grandes mostram o andamento da leitura, que pode
@@ -39,7 +46,7 @@ Selecione os dados e use Ctrl+T, ou *Inserir › Tabela*. Em uma tabela:
 - cada coluna tem um tipo, e um valor que não combina com ele é apontado como problema;
 - *Linha de totais*, na guia Tabela, soma as colunas em que isso faz sentido.
 
-Enquanto houver problemas, a exportação fica bloqueada. Clique em um deles, na lista, para
+Enquanto houver problemas, não dá para exportar uma cópia. Clique em um deles, na lista, para
 ir até a célula.
 
 No `.xlsx` exportado, a tabela sai como células comuns com fórmulas, e não como uma
@@ -163,4 +170,4 @@ Os de copiar, colar, desfazer, negrito e localizar são os de sempre. Estes tamb
 | Alt+Q | Pesquisa uma ferramenta |
 | Ctrl+F1 | Recolhe a faixa de opções |
 | F11 | Tela cheia |
-| Ctrl+E | Exporta o `.xlsx` |
+| Ctrl+E | Exporta uma cópia |

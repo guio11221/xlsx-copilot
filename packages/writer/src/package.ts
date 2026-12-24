@@ -7,7 +7,7 @@ const OFFICE = "application/vnd.openxmlformats-officedocument";
 /** Uma ligação de uma parte com outra. O id é único dentro da parte que liga. */
 export interface Relationship {
   id: string;
-  type: "officeDocument" | "worksheet" | "styles" | "sharedStrings" | "drawing" | "chart";
+  type: "officeDocument" | "worksheet" | "styles" | "sharedStrings" | "drawing" | "chart" | "customXml";
   target: string;
 }
 
@@ -26,6 +26,11 @@ export class Package {
     this.#parts.push({ path, content });
     this.#types.push(`<Override PartName="/${path}" ContentType="${OFFICE}.${type}+xml"/>`);
     this.link(path, relationships);
+  }
+
+  /** Uma parte de tipo comum, que não entra na lista: vale o tipo de todo arquivo .xml. */
+  attach(path: string, content: ZipSource["content"]): void {
+    this.#parts.push({ path, content });
   }
 
   /** @param path a parte que usa as outras. Vazio é o arquivo inteiro. */
