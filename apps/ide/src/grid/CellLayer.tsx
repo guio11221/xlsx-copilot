@@ -1,7 +1,7 @@
-import { displayCell, formatAddress, type Area, type CellStyle, type CompiledCell } from "@xlsx-copilot/core";
+import { displayCell, formatAddress, type Area, type CellStyle } from "@xlsx-copilot/core";
 import { memo, type CSSProperties } from "react";
 import { intersects } from "../document/areas.ts";
-import type { SheetCells } from "./cells.ts";
+import type { GridCell, SheetCells } from "./cells.ts";
 import { measureText } from "./measure.ts";
 import type { Metrics } from "./metrics.ts";
 import { fontFamilyOf, fontOf, fontSizeOf, isBold, isItalic, lineHeightOf, linesOf, PADDING, verticalAlignOf } from "./text.ts";
@@ -78,7 +78,7 @@ export const CellLayer = memo(function CellLayer({ cells, metrics, view, gridlin
  * A célula que representa uma área mesclada. As bordas de baixo e da direita são
  * as das células das pontas, como no arquivo; sem uma própria, vale a da primeira.
  */
-function mergedCell({ top, left, bottom, right }: Area, cells: SheetCells): CompiledCell {
+function mergedCell({ top, left, bottom, right }: Area, cells: SheetCells): GridCell {
   const first = cells.at({ row: top, col: left }) ?? { row: top, col: left, role: "free" as const, value: null };
   const at = (row: number, col: number) => {
     const style = cells.at({ row, col })?.style;
@@ -111,7 +111,7 @@ function borderStyle(style: CellStyle): CSSProperties {
 }
 
 interface CellProps {
-  cell: CompiledCell;
+  cell: GridCell;
   metrics: Metrics;
   cells: SheetCells;
   hasProblem: boolean;
@@ -162,6 +162,7 @@ function Cell({ cell, metrics, cells, hasProblem, merge, gridlines }: CellProps)
     // Como no Excel, a cor do formato vale mais que a da letra.
     ...((shown.color ?? style?.color) && { color: shown.color ?? style?.color }),
     ...(style?.fill && { backgroundColor: style.fill }),
+    ...(cell.bar && { backgroundImage: `linear-gradient(to right, ${cell.bar.color}, color-mix(in srgb, ${cell.bar.color} 25%, #fff))`, backgroundSize: `${cell.bar.size * 100}% calc(100% - 3px)` }),
     ...(style?.borders && borderStyle(style)),
   };
   const classes = ["cell", cell.role, align, `v-${verticalAlignOf(cell)}`];
@@ -172,6 +173,7 @@ function Cell({ cell, metrics, cells, hasProblem, merge, gridlines }: CellProps)
   if (style?.underline) classes.push("underline");
   if (style?.strike) classes.push("strike");
   if (style?.fill) classes.push("filled");
+  if (cell.bar) classes.push("with-bar");
   if (style?.borders) classes.push("own-borders");
   if (hasProblem) classes.push("problem");
 
@@ -202,7 +204,7 @@ function Cell({ cell, metrics, cells, hasProblem, merge, gridlines }: CellProps)
   );
 }
 
-function defaultAlign({ align, value }: CompiledCell): "left" | "center" | "right" {
+function defaultAlign({ align, value }: GridCell): "left" | "center" | "right" {
   if (align === "right" || typeof value === "number") return "right";
   // O Excel centraliza valores lógicos e erros.
   return typeof value === "boolean" || (typeof value === "object" && value) ? "center" : "left";

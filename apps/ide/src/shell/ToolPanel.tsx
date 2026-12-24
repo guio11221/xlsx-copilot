@@ -6,11 +6,11 @@ import type { SheetActions } from "../sheet-actions.ts";
 import { ColorPicker } from "./ColorPicker.tsx";
 import { FilterPanel } from "./FilterPanel.tsx";
 import { FormatPicker } from "./FormatPicker.tsx";
-import { Popover, type Anchor } from "./Menu.tsx";
+import { Menu, Popover, type Anchor } from "./Menu.tsx";
 import type { PanelKind } from "./tools.ts";
 
 /** Um painel aberto, e onde. */
-export type OpenPanel = { kind: PanelKind; anchor: Anchor } | { kind: "filter"; anchor: Anchor; col: number };
+export type OpenPanel = { kind: PanelKind | "list"; anchor: Anchor } | { kind: "filter"; anchor: Anchor; col: number };
 
 interface ToolPanelProps {
   panel: OpenPanel;
@@ -38,6 +38,19 @@ export function ToolPanel({ panel, actions, line, onLine, onSymbol, onClose }: T
   switch (panel.kind) {
     case "formats":
       return <FormatPicker anchor={anchor} cell={actions.activeCell} onApply={actions.formatCells} onClose={onClose} />;
+    case "list": {
+      const current = actions.editTextAt(actions.activePosition);
+      const options = (actions.activeOptions() ?? []).slice(0, MAX_OPTIONS);
+      return (
+        <Menu
+          anchor={anchor}
+          onClose={onClose}
+          items={options.length === 0
+            ? [{ label: "A lista está vazia", disabled: true, onSelect: onClose }]
+            : options.map((option) => ({ label: option.text, checked: option.text === current, onSelect: () => actions.pickOption(option) }))}
+        />
+      );
+    }
     case "filter":
       return <FilterPanel anchor={anchor} col={panel.col} actions={actions} onClose={onClose} />;
     case "fill":
@@ -90,6 +103,9 @@ export function ToolPanel({ panel, actions, line, onLine, onSymbol, onClose }: T
       );
   }
 }
+
+/** Uma lista maior que esta não se percorre com os olhos, e digitar é mais rápido. */
+const MAX_OPTIONS = 1000;
 
 const SYMBOLS: Record<string, string> = {
   "Mais usados": "✓✗•→←↑↓★☆●○■□▲▼",

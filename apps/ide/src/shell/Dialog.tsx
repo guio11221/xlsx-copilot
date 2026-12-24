@@ -23,6 +23,8 @@ export function Dialog({ title, className = "", onClose, onSubmit, footer, child
   useLayoutEffect(() => {
     const dialog = element.current!;
     dialog.showModal();
+    // O navegador foca o primeiro campo, que nem sempre é o que falta preencher.
+    dialog.querySelector<HTMLElement>("[data-focus]")?.focus();
     return () => dialog.close();
   }, []);
 

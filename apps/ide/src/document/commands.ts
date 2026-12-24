@@ -6,6 +6,7 @@ import {
   renameSheetInFormula,
   type Area,
   type Block,
+  type ConditionalFormat,
   type NumericFormat,
   type Position,
   type ReferenceChange,
@@ -13,12 +14,14 @@ import {
   type SummaryBlock,
   type TableBlock,
   type TextBlock,
+  type Validation,
   type WorkbookSpec,
 } from "@xlsx-copilot/core";
 import { deleteBlock, tableIdOf, withPosition, type BlockPosition } from "./blocks.ts";
 import { editCharts, mapChartRanges, type ChartCommand } from "./charts.ts";
 import type { ClipCell, Look } from "./clip.ts";
 import { EditError } from "./edit-error.ts";
+import { followsMove, mapRuleFormulas } from "./rules.ts";
 import { SheetEditor, type Axis } from "./sheet-editor.ts";
 import type { BorderKind, BorderLine, StyleChange } from "./style.ts";
 import { editTable, type TableCommand } from "./table.ts";
@@ -83,6 +86,10 @@ type GridEdit =
   | { type: "filterColumn"; sheet: number; col: number; texts: string[] | null }
   /** Volta a mostrar tudo, sem tirar o filtro. */
   | { type: "clearFilter"; sheet: number }
+  /** Troca a lista de regras de formatação condicional da aba. */
+  | { type: "setConditionalFormats"; sheet: number; rules: ConditionalFormat[] }
+  /** Põe uma validação em uma área, no lugar da que houver, ou só a tira. */
+  | { type: "setValidation"; sheet: number; area: Area; rule: Validation | null }
   | { type: "createTable"; sheet: number; area: Area }
   | ({ type: "convertToRange"; cells: (Position & ClipCell & { header: boolean })[] } & BlockRef)
   | ({ type: "toggleTotals" } & BlockRef)
@@ -172,6 +179,8 @@ export function applyCommand(spec: WorkbookSpec, command: Command): WorkbookSpec
     case "setFilter":
     case "filterColumn":
     case "clearFilter":
+    case "setConditionalFormats":
+    case "setValidation":
     case "createTable":
     case "convertToRange":
     case "toggleTotals":
@@ -210,10 +219,10 @@ function editSheet(spec: WorkbookSpec, index: number, edit: (editor: SheetEditor
 
 /** Atualiza os endereços que apontam para uma aba que mudou. `except` é uma aba já atualizada. */
 function adjustReferences(spec: WorkbookSpec, changes: readonly ReferenceChange[], changedSheet: string, except?: number): WorkbookSpec {
-  return editFormulas(spec, (formula, { name }, index) => {
+  return editFormulas(spec, (formula, { name }, index, isRule) => {
     // Só quem está na própria aba a cita sem o nome.
     if (index === except || (!formula.includes("!") && !isSameSheet(name, changedSheet))) return formula;
-    return changes.reduce((current, change) => adjustFormula(current, change, { changedSheet, formulaSheet: name }), formula);
+    return changes.reduce((current, change) => (isRule && change.kind === "move" && !followsMove(current) ? current : adjustFormula(current, change, { changedSheet, formulaSheet: name })), formula);
   });
 }
 
@@ -221,22 +230,26 @@ function renameReferences(spec: WorkbookSpec, from: string, to: string | null): 
   return editFormulas(spec, (formula) => (formula.includes("!") ? renameSheetInFormula(formula, from, to) : formula));
 }
 
-/** Troca as fórmulas livres e os intervalos dos gráficos do documento inteiro, reaproveitando as abas que não mudarem. */
-function editFormulas(spec: WorkbookSpec, edit: (formula: string, sheet: SheetSpec, index: number) => string): WorkbookSpec {
+/** Troca as fórmulas livres, as das regras e os intervalos dos gráficos do documento inteiro, reaproveitando as abas que não mudarem. */
+function editFormulas(spec: WorkbookSpec, edit: (formula: string, sheet: SheetSpec, index: number, isRule: boolean) => string): WorkbookSpec {
   let changed = false;
   const sheets = spec.sheets.map((sheet, index) => {
     const edited: NonNullable<SheetSpec["cells"]> = {};
     for (const [address, cell] of Object.entries(sheet.cells ?? {})) {
       if (cell.formula === undefined) continue;
-      const formula = edit(cell.formula, sheet, index);
+      const formula = edit(cell.formula, sheet, index, false);
       if (formula !== cell.formula) edited[address] = { ...cell, formula };
     }
-    const charts = sheet.charts?.map((chart) => mapChartRanges(chart, (range) => edit(range, sheet, index)));
+    const charts = sheet.charts?.map((chart) => mapChartRanges(chart, (range) => edit(range, sheet, index, false)));
+    const conditionalFormats = sheet.conditionalFormats?.map((rule) => mapRuleFormulas(rule, (formula) => edit(formula, sheet, index, true)));
+    const validations = sheet.validations?.map((rule) => mapRuleFormulas(rule, (formula) => edit(formula, sheet, index, true)));
     const hasCells = Object.keys(edited).length > 0;
     const hasCharts = charts?.some((chart, position) => chart !== sheet.charts![position]) ?? false;
-    if (!hasCells && !hasCharts) return sheet;
+    const hasFormats = conditionalFormats?.some((rule, position) => rule !== sheet.conditionalFormats![position]) ?? false;
+    const hasValidations = validations?.some((rule, position) => rule !== sheet.validations![position]) ?? false;
+    if (!hasCells && !hasCharts && !hasFormats && !hasValidations) return sheet;
     changed = true;
-    return { ...sheet, ...(hasCells && { cells: { ...sheet.cells, ...edited } }), ...(hasCharts && { charts: charts! }) };
+    return { ...sheet, ...(hasCells && { cells: { ...sheet.cells, ...edited } }), ...(hasCharts && { charts: charts! }), ...(hasFormats && { conditionalFormats: conditionalFormats! }), ...(hasValidations && { validations: validations! }) };
   });
   return changed ? { ...spec, sheets } : spec;
 }
@@ -286,6 +299,10 @@ function editGrid(editor: SheetEditor, command: Exclude<GridEdit, { type: "write
       return editor.filterColumn(command.col, command.texts);
     case "clearFilter":
       return editor.clearFilter();
+    case "setConditionalFormats":
+      return editor.setConditionalFormats(command.rules);
+    case "setValidation":
+      return editor.setValidation(command.area, command.rule);
     case "createTable":
       return editor.createTable(command.area);
     case "convertToRange":

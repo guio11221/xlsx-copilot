@@ -1,11 +1,14 @@
 import type { AnalyzedCell, SheetFinder } from "../analysis/cells.ts";
 import { walk, type Expression } from "../formula/ast.ts";
+import type { FunctionName } from "../formula/functions.ts";
 import { CellIndex } from "../formula/cell-index.ts";
 import { referencedRanges } from "../formula/references.ts";
 
+const VOLATILE: ReadonlySet<FunctionName> = new Set(["TODAY", "NOW", "RAND", "RANDBETWEEN"]);
+
 /**
- * Descobre as fórmulas cujo resultado muda com o tempo: as que usam TODAY ou NOW e
- * as que leem alguma delas. Precisa receber as fórmulas na ordem de cálculo.
+ * Descobre as fórmulas cujo resultado muda com o tempo: as que usam TODAY, NOW
+ * ou um número aleatório, e as que leem alguma delas. Precisa receber as fórmulas na ordem de cálculo.
  */
 export class DailyCells {
   readonly #isNeeded: boolean;
@@ -13,15 +16,15 @@ export class DailyCells {
   readonly #found = new Map<number, CellIndex<true>>();
 
   constructor(formulas: readonly AnalyzedCell[]) {
-    // Quase nenhum documento usa TODAY nem NOW, e nesses não há o que procurar.
-    this.#isNeeded = formulas.some(({ expression }) => expression && usesToday(expression));
+    // Quase nenhum documento usa essas funções, e nesses não há o que procurar.
+    this.#isNeeded = formulas.some(({ expression }) => expression && isVolatile(expression));
   }
 
   check({ expression, sheet, row, col }: AnalyzedCell, findSheet: SheetFinder): boolean {
     if (!this.#isNeeded || !expression) return false;
     const isDaily =
-      usesToday(expression) ||
-      referencedRanges(expression).some(({ from, to, sheet: name }) => {
+      isVolatile(expression) ||
+      referencedRanges(expression, { onlyRead: true }).some(({ from, to, sheet: name }) => {
         const found = this.#found.get(name === undefined ? sheet : (findSheet(name) ?? -1));
         return found?.within(from, to).next().done === false;
       });
@@ -33,10 +36,10 @@ export class DailyCells {
   }
 }
 
-function usesToday(expression: Expression): boolean {
+function isVolatile(expression: Expression): boolean {
   let found = false;
   walk(expression, (node) => {
-    if (node.kind === "call" && (node.name === "TODAY" || node.name === "NOW")) found = true;
+    if (node.kind === "call" && VOLATILE.has(node.name)) found = true;
   });
   return found;
 }

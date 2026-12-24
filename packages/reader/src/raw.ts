@@ -1,4 +1,4 @@
-import type { CellStyle } from "@xlsx-copilot/core";
+import type { CellStyle, RuleStyle } from "@xlsx-copilot/core";
 import type { ReadFormat } from "./number-format.ts";
 import { toBorders, type ReadStyle } from "./styles.ts";
 import type { RawSheet } from "./worksheet.ts";
@@ -23,13 +23,15 @@ export interface RawWorkbook {
   uses1904: boolean;
   names: DefinedName[];
   styles: ReadStyle[];
+  /** Para a formatação condicional: as aparências que as regras citam pela posição, e as cores do tema. */
+  ruleLooks?: { styles: RuleStyle[]; isSimplified: boolean; theme: readonly string[] };
   /** Textos que as células citam pela posição. */
   texts: string[];
   /** Os que têm formatação em só uma parte. */
   formatted: Set<number>;
 }
 
-export const emptySheet = (): RawSheet => ({ cells: [], columns: [], rowHeights: new Map(), hiddenRows: new Set(), hiddenColumns: [], filter: null, merges: [], frozen: { rows: 0, cols: 0 }, features: new Map() });
+export const emptySheet = (): RawSheet => ({ cells: [], columns: [], rowHeights: new Map(), hiddenRows: new Set(), hiddenColumns: [], filter: null, merges: [], frozen: { rows: 0, cols: 0 }, conditions: [], validations: [], features: new Map() });
 
 export function countFeature(sheet: RawSheet, feature: string): void {
   sheet.features.set(feature, (sheet.features.get(feature) ?? 0) + 1);

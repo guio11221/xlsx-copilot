@@ -53,10 +53,14 @@ Um código que vem de outra célula fica como está; se o resultado mudar, o rel
 
 ## O que falta
 
-- `VALUE`, que lê números e datas conforme o idioma do computador.
-- Contas com intervalos inteiros, como `SUMPRODUCT((A1:A9="x")*B1:B9)`, e resultados que se
-  espalham por várias células.
+- Resultados que se espalham por várias células, como os de `FILTER` e `SORT`.
+- `OFFSET` e `INDIRECT`, que só dizem de que células dependem depois de calculadas.
 
-Em cerca de 230 fórmulas comparadas com o LibreOffice, as diferenças ficaram no nome de
+Contas com intervalos inteiros, como `SUMPRODUCT((A1:A9="x")*B1:B9)`, são feitas célula a célula.
+`SUBTOTAL` é calculada depois do filtro, porque depende das linhas que ele esconde. `RAND` e
+`NOW` mudam a cada edição, como no Excel.
+
+Em cerca de 400 fórmulas comparadas com o LibreOffice, as diferenças ficaram no nome de
 alguns erros e em casos raros, em que seguimos o que a Microsoft documenta: `0^0` é
-`#NUM!`, `SUM` ignora valores lógicos vindos de células, e `DATE(126,1,1)` é 2026.
+`#NUM!`, `SUM` ignora valores lógicos vindos de células, e `DATE(126,1,1)` é 2026. Também
+são erros aqui, e não lá, `ATAN2(0,0)`, `MROUND(7,-3)`, `GEOMEAN` com zero e `EFFECT` com taxa zero.

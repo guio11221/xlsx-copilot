@@ -1,4 +1,4 @@
-import type { Block, SummaryBlock, TableBlock, WorkbookSpec } from "@xlsx-copilot/spec";
+import type { Block, ConditionalFormat, SummaryBlock, TableBlock, Validation, WorkbookSpec } from "@xlsx-copilot/spec";
 import { formatAddress, parseAddress, type Area } from "../excel/address.ts";
 import { EXCEL } from "../excel/limits.ts";
 import { checkCellText } from "../excel/text.ts";
@@ -8,6 +8,7 @@ import { layoutSheet, tableRowCount, type Placement } from "./layout.ts";
 import { analyzeCells, createSheetFinder, sortFormulas, type AnalyzedCell, type SheetFinder } from "./cells.ts";
 import { analyzeCharts, type AnalyzedChart } from "./charts.ts";
 import { analyzeMerges } from "./merges.ts";
+import { analyzeConditionalFormats, analyzeValidations, type AnalyzedRule } from "./rules.ts";
 import { checkSheetNames } from "./sheet-names.ts";
 import { resolveSummary, type SummaryTarget } from "./summary.ts";
 import { analyzeFilter, analyzeHidden, type AnalyzedFilter } from "./visibility.ts";
@@ -31,6 +32,8 @@ export interface AnalyzedSheet {
   hiddenColumns: Set<number>;
   filter: AnalyzedFilter | null;
   charts: AnalyzedChart[];
+  conditionalFormats: AnalyzedRule<ConditionalFormat>[];
+  validations: AnalyzedRule<Validation>[];
 }
 
 export interface AnalyzedWorkbook {
@@ -118,7 +121,9 @@ export function analyzeWorkbook(spec: WorkbookSpec, problems: ProblemList): Anal
     const hiddenRows = analyzeHidden(sheet, "row", sheetPath, problems);
     const hiddenColumns = analyzeHidden(sheet, "col", sheetPath, problems);
     const filter = analyzeFilter(sheet, sheetPath, problems);
-    return { name: sheet.name, hiddenRows, hiddenColumns, filter, formulas, targets, placements, cells, columnWidths, rowHeights, merges, frozen, charts };
+    const conditionalFormats = analyzeConditionalFormats(sheet, sheetPath, findSheet, problems);
+    const validations = analyzeValidations(sheet, sheetPath, findSheet, problems);
+    return { name: sheet.name, conditionalFormats, validations, hiddenRows, hiddenColumns, filter, formulas, targets, placements, cells, columnWidths, rowHeights, merges, frozen, charts };
   });
   return { sheets, formulas: sortFormulas(formulaCells, spec, findSheet, problems), findSheet };
 }

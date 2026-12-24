@@ -186,7 +186,8 @@ button:disabled .icon { color: var(--ink); opacity: 0.4; }
 .cell.filled { border-color: rgb(0 0 0 / 0.04); }
 .cell-text { flex: none; padding: 0 3px; overflow: hidden; white-space: pre; }
 .cell-text.overflowing { z-index: 1; }
-.cell.merged { background: #fff; }
+.cell.with-bar { background-repeat: no-repeat; background-position: 0 1px; }
+.cell.merged { background-color: #fff; }
 .cell.merged.lined { border-color: var(--grid-line); }
 .cell.right { text-align: right; }
 .cell.center { text-align: center; }
@@ -272,6 +273,10 @@ button:disabled .icon { color: var(--ink); opacity: 0.4; }
   pointer-events: none;
 }
 .cell-input.editing { background: #fff; border-color: var(--selection); color: #000; caret-color: auto; pointer-events: auto; cursor: text; }
+
+.list-button { position: absolute; display: grid; place-items: center; width: 18px; height: 19px; padding: 0; background: #fff; border: 1px solid #a3aba7; border-radius: 2px; color: var(--ink); cursor: default; }
+.cell-hint { position: absolute; width: max-content; max-width: 240px; padding: 5px 8px; background: #fffbe6; border: 1px solid #d9cf9a; border-radius: 3px; font-size: 12px; line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; }
+.cell-hint strong { display: block; font-weight: 600; }
 
 /* Janelinhas */
 .popover, .formula-help, .find-bar { background: #fff; border: 1px solid #c2c8c5; border-radius: 4px; box-shadow: 0 4px 12px rgb(0 0 0 / 0.16); }
@@ -390,6 +395,35 @@ button:disabled .icon { color: var(--ink); opacity: 0.4; }
 .sort-dialog select { min-width: 0; height: 30px; padding: 0 6px; background: #fff; border: 1px solid #b4bbb7; border-radius: 3px; }
 .sort-dialog .link { padding: 4px 0; }
 .sort-dialog .link:disabled { color: var(--ink-disabled); }
+.rule-dialog { width: 600px; }
+.goal-dialog { width: 380px; }
+.goal-found { color: var(--accent); font-weight: 600; }
+.rule-dialog .dialog-body { max-height: calc(100dvh - 190px); overflow-y: auto; }
+.rule-dialog h3 { margin: 14px 0 8px; font-size: 13px; font-weight: 600; }
+.rule-dialog input[type="text"], .rule-dialog select { height: 30px; }
+.rule-dialog input[type="checkbox"] { margin: 0; accent-color: var(--accent); }
+.dialog footer .aside { margin-right: auto; }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.form-row.three { grid-template-columns: 1.3fr 1fr 1fr; }
+.form-row.title-row { grid-template-columns: 1fr 2fr; }
+.form-row + .hint { margin: -4px 0 12px; }
+.check { display: flex; align-items: center; gap: 8px; }
+.choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 12px; padding: 0; border: 0; }
+.choices legend { margin-bottom: 6px; padding: 0; color: var(--ink-soft); }
+.choices .choice { height: 30px; border: 1px solid #c2c8c5; border-radius: 3px; background-color: #fff; }
+.choices .choice[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.look-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
+.look-row label, .color-field label { display: inline-flex; align-items: center; gap: 6px; }
+.color-field { display: inline-flex; align-items: center; gap: 2px; }
+.color-field input { width: 32px; height: 24px; padding: 1px; background: #fff; border: 1px solid #b4bbb7; border-radius: 3px; }
+.rule-list { max-height: 320px; margin: 8px 0; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--line); border-radius: 3px; }
+.rule-list li { display: grid; grid-template-columns: 64px minmax(0, 1fr) 24px 24px 24px; align-items: center; gap: 6px; padding: 5px 8px; }
+.rule-list li + li { border-top: 1px solid var(--line); }
+.rule-list li.current { background: var(--panel); }
+.rule-sample { display: grid; place-items: center; height: 24px; border: 1px solid var(--line); font-family: Calibri, Carlito, sans-serif; }
+.rule-name { display: block; min-width: 0; height: auto; padding: 3px 6px; text-align: left; }
+.rule-name span, .rule-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rule-name small { color: var(--ink-soft); font-size: 12px; }
 .split-dialog { width: 560px; }
 .split-dialog fieldset { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 0; border: 0; }
 .split-dialog legend { margin-bottom: 8px; padding: 0; }

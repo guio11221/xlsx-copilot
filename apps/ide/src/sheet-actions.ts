@@ -13,19 +13,26 @@ import {
   serialToDate,
   type Area,
   type CompiledCell,
+  type ConditionalFormat,
   type FreeCell,
   type FunctionName,
+  type ListOption,
   type NumericFormat,
   type Position,
   type PreviewSheet,
   type TableBlock,
+  type Validation,
   type WorkbookSpec,
+  previewWorkbook,
 } from "@xlsx-copilot/core";
 import { fromPortuguese as fromPortugueseFormula, toPortuguese } from "@xlsx-copilot/core";
 import { EMPTY_CLIP, pickFormat, tileClip, toClip, type ClipCell, type ClipPlace, type Look } from "./document/clip.ts";
-import type { Command } from "./document/commands.ts";
+import { applyCommand, type Command } from "./document/commands.ts";
+import { EditError } from "./document/edit-error.ts";
+import { seekGoal, type GoalResult } from "./document/goal-seek.ts";
+import { clearRules, readRange } from "./document/rules.ts";
 import { fillCells } from "./document/fill.ts";
-import { toEditText, toFreeEditText } from "./document/input.ts";
+import { PLAIN, toEditText, toFreeEditText } from "./document/input.ts";
 import { contains, intersects } from "./document/areas.ts";
 import { mergesInside, moveArea, tileMerges } from "./document/merges.ts";
 import { compareValues, looksLikeHeader, sortOrder, splitDuplicates, type SortKey } from "./document/rows.ts";
@@ -36,7 +43,8 @@ import { changeText, numberText, splitTexts, type TextChange } from "./document/
 import { parseTsv, toTsv } from "./document/tsv.ts";
 import { filterOptions, nextCriterion, type FilterOption } from "./document/visibility.ts";
 import { inferFormat } from "./editing/infer-format.ts";
-import { checkFormula, formatArea } from "./editing/references.ts";
+import { describeValidation } from "./rules/drafts.ts";
+import { checkFormula, describeArea, formatArea } from "./editing/references.ts";
 import type { CellEditor } from "./editing/useCellEditor.ts";
 import type { SheetCells } from "./grid/cells.ts";
 import { measureText } from "./grid/measure.ts";
@@ -81,6 +89,8 @@ interface Context {
 
 /** Copiar mais do que isto travaria a tela. */
 const MAX_COPIED_CELLS = 500_000;
+/** Quanto a busca de uma meta pode demorar, em um documento grande. */
+const MAX_SEEK_MS = 8_000;
 /** Acima disto, o pincel leva só a aparência da célula ativa. */
 const MAX_PAINTED_CELLS = 10_000;
 let mergeCount = 0;
@@ -94,7 +104,7 @@ export function createSheetActions(context: Context) {
   const { area, active } = selection;
   const sheet = sheetIndex;
   const preview = sheets[sheetIndex]!;
-  const { blocks, cells: freeCells = {} } = spec.sheets[sheetIndex]!;
+  const { blocks, cells: freeCells = {}, conditionalFormats = [] } = spec.sheets[sheetIndex]!;
 
   const targetAt = (position: Position) => findTarget(blocks, preview.blocks, position);
   const target = targetAt(active);
@@ -146,8 +156,27 @@ export function createSheetActions(context: Context) {
     return toEditText(owner.rows[found.row]?.[column.key] ?? null, column);
   };
 
+  /** Confere um texto com a validação da célula, antes de gravar. O resultado de uma fórmula também vale. */
+  const accepts = (position: Position, text: string): boolean => {
+    const rule = preview.rules.validator.ruleAt(position);
+    if (!rule) return true;
+    try {
+      const next = previewWorkbook(applyCommand(spec, { type: "writeTexts", sheet, at: position, texts: [[text]] }));
+      if (next.sheets[sheet]!.rules.validator.isValid(position)) return true;
+    } catch (error) {
+      // Uma edição recusada por outro motivo tem a própria mensagem, ao gravar.
+      if (error instanceof EditError) return true;
+      throw error;
+    }
+    const message = [rule.error?.title, rule.error?.text ?? (text === "" ? "Esta célula não pode ficar vazia." : describeValidation(rule))].filter(Boolean).join(": ");
+    if (rule.level) onInfo(message);
+    else onError(message);
+    return rule.level !== undefined;
+  };
+
   /** Grava o que foi digitado e, em uma fórmula nova, escolhe o formato do resultado. */
   const writeText = (position: Position, text: string): boolean => {
+    if (!accepts(position, text)) return false;
     const mergeKey = `digitar-${++mergeCount}`;
     if (!run({ type: "writeTexts", sheet, at: position, texts: [[text]] }, mergeKey)) return false;
     const existing = freeCells[formatArea(selectCell(position).area)];
@@ -315,6 +344,7 @@ export function createSheetActions(context: Context) {
   /** Ctrl+Enter: grava o mesmo conteúdo na seleção inteira. */
   const writeAll = (text: string): boolean => {
     if (oneCell) return writeText(active, text);
+    if (!accepts(active, text)) return false;
     const part = usedPart(area);
     const at = { row: part.top, col: part.left };
     const place = placeOf(part);
@@ -746,6 +776,84 @@ export function createSheetActions(context: Context) {
     onInfo(total === 0 ? "Nenhuma fórmula desta aba está com erro." : `Erro ${index} de ${total}`);
   };
 
+  // Regras
+
+  const { validator } = preview.rules;
+  const setConditionalFormats = (rules: ConditionalFormat[]) => act({ type: "setConditionalFormats", sheet, rules });
+  const clearConditionalFormats = (whole: boolean): void => {
+    const left = whole ? [] : clearRules(conditionalFormats, area);
+    if (left.length === conditionalFormats.length && left.every((rule, index) => rule === conditionalFormats[index])) return onInfo(whole ? "Esta aba não tem regras de formatação." : "A seleção não tem regras de formatação.");
+    if (setConditionalFormats(left)) onInfo("Regras de formatação retiradas. Ctrl+Z desfaz.");
+  };
+
+  const removeValidation = (rule: Validation, mergeKey?: string) => act({ type: "setValidation", sheet, area: readRange(rule.range)!, rule: null }, mergeKey);
+  /** Aplica uma validação. `previous` é a que estava em edição, que sai de onde estava. */
+  const setValidation = (rule: Validation, previous: Validation | null): boolean => {
+    const mergeKey = `validar-${++mergeCount}`;
+    if (previous && !removeValidation(previous, mergeKey)) return false;
+    return act({ type: "setValidation", sheet, area: readRange(rule.range)!, rule }, mergeKey);
+  };
+  /** Escreve na célula uma opção da lista dela. */
+  const pickOption = ({ value, format, text }: ListOption): void => {
+    const isTyped = activeRule?.type === "list" && activeRule.values !== undefined;
+    writeText(active, isTyped ? text : target ? toEditText(value, format ?? PLAIN) : toFreeEditText({ value, ...(format && { format }) }));
+  };
+  const activeRule = validator.ruleAt(active);
+  /** Vai até a próxima célula com um valor que a validação dela não aceita. */
+  const nextInvalid = (): void => {
+    const invalid = cells.within({ top: 1, left: 1, bottom: EXCEL.maxRows, right: EXCEL.maxColumns }).filter((cell) => cells.isShown(cell) && !validator.isValid(cell));
+    const { total, index } = goToNext(invalid, 1);
+    onInfo(total === 0 ? "Todos os valores desta aba atendem às validações." : `Valor inválido ${index} de ${total}`);
+  };
+
+  /** O texto que, digitado na célula, dá este número. */
+  const numberTextAt = (position: Position, value: number): string => {
+    const found = targetAt(position);
+    const owner = found && blocks[found.block]!;
+    const plain = /e-/i.test(String(value)) ? Number(value.toFixed(12)) : value;
+    if (found?.kind === "data" && owner?.type === "table") return toEditText(plain, owner.columns[found.column]!);
+    const format = freeCells[formatArea(selectCell(position).area)]?.format;
+    return toFreeEditText({ value: plain, ...(format && { format }) });
+  };
+  /** Procura o valor de uma célula que faz a fórmula de outra chegar à meta. Um texto explica por que não deu. */
+  const findGoal = (formula: string, goal: number, input: string): GoalResult | string => {
+    const read = (text: string): Position | null => {
+      const found = readRange(text);
+      return found && isSingle(found) ? { row: found.top, col: found.left } : null;
+    };
+    const [from, to] = [read(input), read(formula)];
+    if (!to) return "Escreva o endereço da célula com a fórmula, como B5.";
+    if (cells.at(to)?.formula === undefined) return `A célula ${formula.toUpperCase()} não tem uma fórmula.`;
+    if (!from) return "Escreva o endereço da célula que vai mudar, como B2.";
+    const start = cells.at(from);
+    if (start?.formula !== undefined) return `A célula ${input.toUpperCase()} tem uma fórmula. Escolha uma com um número.`;
+    if (start && start.value !== null && typeof start.value !== "number") return `A célula ${input.toUpperCase()} não tem um número.`;
+    const deadline = performance.now() + MAX_SEEK_MS;
+    const outputs = new Set<number>();
+    const calculate = (value: number): number | null => {
+      if (performance.now() > deadline) return null;
+      const next = previewWorkbook(applyCommand(spec, { type: "writeTexts", sheet, at: from, texts: [[numberTextAt(from, value)]] }));
+      const output = next.sheets[sheet]!.cells.find((cell) => cell.row === to.row && cell.col === to.col)?.value;
+      if (typeof output !== "number") return null;
+      outputs.add(output);
+      return output;
+    };
+    try {
+      const result = seekGoal(calculate, typeof start?.value === "number" ? start.value : 0, goal);
+      if (!result) return "A fórmula não dá um número com o valor atual da célula.";
+      return outputs.size === 1 && !result.isExact ? `O resultado de ${formula.toUpperCase()} não muda com o valor de ${input.toUpperCase()}.` : result;
+    } catch (error) {
+      if (error instanceof EditError) return error.message;
+      throw error;
+    }
+  };
+  const applyGoal = (input: string, { input: value }: GoalResult): boolean => {
+    const { top: row, left: col } = readRange(input)!;
+    if (!ready() || !writeText({ row, col }, numberTextAt({ row, col }, value))) return false;
+    onSelect(selectCell({ row, col }));
+    return true;
+  };
+
   /** Grava as trocas em um passo só. Se alguma fórmula ficasse errada, nada muda. */
   const replaceCells = (found: readonly CompiledCell[], query: SearchQuery, replacement: string): boolean => {
     const names = spec.sheets.map(({ name }) => name);
@@ -771,6 +879,23 @@ export function createSheetActions(context: Context) {
   };
 
   return {
+    area,
+    activePosition: active,
+    sheetName: spec.sheets[sheet]!.name,
+    sheetNames: spec.sheets.map(({ name }) => name),
+    selectedRange: describeArea(area),
+    conditionalFormats,
+    setConditionalFormats,
+    clearConditionalFormats,
+    activeValidation: activeRule,
+    /** As opções da célula ativa. `null` se ela não tiver uma lista. */
+    activeOptions: () => validator.optionsAt(active),
+    pickOption,
+    setValidation,
+    removeValidation,
+    nextInvalid,
+    seekGoal: findGoal,
+    applyGoal,
     target,
     table,
     activeCell,

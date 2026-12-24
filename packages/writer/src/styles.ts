@@ -1,4 +1,4 @@
-import type { CellRole, CellStyle, CompiledCell } from "@xlsx-copilot/core";
+import type { CellRole, CellStyle, CompiledCell, RuleStyle } from "@xlsx-copilot/core";
 import { escapeXml, HEADER, MAIN } from "./xml.ts";
 
 type Side = NonNullable<CellStyle["borders"]>[number];
@@ -76,6 +76,8 @@ export class StyleTable {
   readonly #formats = new Map<string, number>();
   readonly #combined = new IndexedList(`<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>`);
   readonly #known = new Map<string, number>();
+  /** Aparências da formatação condicional, que trazem só o que muda. */
+  readonly #differences = new IndexedList();
 
   /** O número do estilo de uma célula. */
   indexOf({ role, numberFormat, align, style }: Pick<CompiledCell, "role" | "numberFormat" | "align" | "style">): number {
@@ -86,6 +88,18 @@ export class StyleTable {
       this.#known.set(key, (index = this.#add(style ? applyStyle(look, style) : look)));
     }
     return index;
+  }
+
+  /** O número da aparência que uma regra de formatação condicional aplica. */
+  differenceOf({ bold, italic, underline, strike, color, fill }: RuleStyle): number {
+    const flag = (tag: string, value: boolean | undefined) => (value === undefined ? "" : `<${tag}${value ? "" : ' val="0"'}/>`);
+    const font =
+      flag("b", bold) + flag("i", italic) + flag("strike", strike) +
+      (underline === undefined ? "" : `<u${underline ? "" : ' val="none"'}/>`) +
+      (color === undefined ? "" : `<color rgb="${argb(color)}"/>`);
+    // Aqui o Excel lê a cor do fundo em `bgColor`, ao contrário dos estilos das células.
+    const pattern = fill === undefined ? "" : `<fill><patternFill patternType="solid"><fgColor rgb="${argb(fill)}"/><bgColor rgb="${argb(fill)}"/></patternFill></fill>`;
+    return this.#differences.add(`<dxf>${font && `<font>${font}</font>`}${pattern}</dxf>`);
   }
 
   #add(look: Look): number {
@@ -122,6 +136,7 @@ export class StyleTable {
       `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
       this.#combined.xml("cellXfs") +
       `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>` +
+      this.#differences.xml("dxfs") +
       `</styleSheet>`
     );
   }

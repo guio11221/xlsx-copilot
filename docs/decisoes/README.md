@@ -11,6 +11,7 @@ O documento e o motor:
 - [003. Fórmulas](003-formulas.md)
 - [016. Formatos de número e horas](016-formatos.md)
 - [017. Filtro e linhas ocultas](017-filtro.md)
+- [018. Formatação condicional e validação](018-regras.md)
 - [013. Conferência do documento](013-validador-proprio.md)
 
 Arquivos:

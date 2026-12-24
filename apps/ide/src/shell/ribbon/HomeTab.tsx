@@ -133,6 +133,14 @@ export function HomeTab({ tools: t, actions, onLeave }: RibbonProps) {
       </Group>
       <Group label="Estilo">
         <CommandButton size="large" tool={t.styles} icon={<Icon name="stylesLarge" />} drop />
+        <MenuButton
+          size="large"
+          label="Formatação condicional"
+          text="Condicional"
+          icon={<Icon name="conditionalLarge" />}
+          onClosed={onLeave}
+          items={menuOf(t.ruleCompare, t.ruleText, t.ruleTop, t.ruleAverage, t.ruleDuplicate, t.ruleBlank, t.ruleFormula, "separator", t.ruleScale, t.ruleBar, "separator", t.rules, t.clearRules, t.clearSheetRules)}
+        />
       </Group>
       <Group label="Células">
         <Rows>

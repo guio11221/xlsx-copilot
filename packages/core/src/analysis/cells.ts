@@ -152,7 +152,7 @@ export function sortFormulas(cells: readonly AnalyzedCell[], spec: WorkbookSpec,
 }
 
 function* dependencies(cell: AnalyzedCell, indexOf: (sheet: string | undefined) => CellIndex<AnalyzedCell> | undefined): Generator<AnalyzedCell, undefined> {
-  for (const { from, to, sheet } of referencedRanges(cell.expression!)) {
+  for (const { from, to, sheet } of referencedRanges(cell.expression!, { onlyRead: true })) {
     for (const { value } of indexOf(sheet)?.within(from, to) ?? []) yield value;
   }
 }

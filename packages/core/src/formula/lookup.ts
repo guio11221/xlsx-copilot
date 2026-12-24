@@ -65,10 +65,35 @@ export function xlookup(wanted: CellValue, where: RangeView, results: RangeView,
   const byRow = where.cols === 1 && (where.rows > 1 || results.cols === 1);
   // Um resultado com várias células preencheria as vizinhas, o que não fazemos.
   const fits = byRow ? results.rows === where.rows && results.cols === 1 : results.cols === where.cols && results.rows === 1;
-  if (!line || !fits || ![-1, 0, 1, 2].includes(match) || ![-2, -1, 1, 2].includes(search)) return { value: { error: "#VALUE!" } };
+  if (!line || !fits || !isXlookupOption(match, search)) return { value: { error: "#VALUE!" } };
   const found = search > 0 && match === 0 ? findIndexed(line, wanted) : scan(line, wanted, match, search < 0);
   if (found === null) return null;
   return { value: byRow ? results.at(found, 0) : results.at(0, found) };
+}
+
+/** XMATCH: a posição, começando em 1. */
+export function xmatch(wanted: CellValue, range: RangeView, { match, search }: XlookupOptions): CellValue {
+  if (isError(wanted)) return wanted;
+  const line = asLine(range);
+  if (!line || !isXlookupOption(match, search)) return { error: "#VALUE!" };
+  const found = search > 0 && match === 0 ? findIndexed(line, wanted) : scan(line, wanted, match, search < 0);
+  return found === null ? { error: "#N/A" } : found + 1;
+}
+
+const isXlookupOption = (match: number, search: number): boolean => [-1, 0, 1, 2].includes(match) && [-2, -1, 1, 2].includes(search);
+
+/**
+ * LOOKUP: o último valor que não passa do procurado, em uma lista em ordem. Sem a
+ * lista de resultados, procura no lado maior da tabela e traz o outro extremo dela.
+ */
+export function lookupSorted(wanted: CellValue, where: RangeView, results: RangeView | null): CellValue {
+  if (isError(wanted)) return wanted;
+  const isWide = results ? where.rows === 1 : where.cols > where.rows;
+  if (results && (!asLine(where) || !asLine(results))) return { error: "#N/A" };
+  const found = findSorted(isWide ? firstRow(where) : firstColumn(where), wanted, 1);
+  if (found === null) return { error: "#N/A" };
+  if (results) return results.cols === 1 ? results.at(found, 0) : results.at(0, found);
+  return isWide ? where.at(where.rows - 1, found) : where.at(found, where.cols - 1);
 }
 
 /** INDEX: a célula em uma linha e coluna do intervalo, começando em 1. */

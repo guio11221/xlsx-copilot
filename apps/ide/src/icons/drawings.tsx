@@ -33,6 +33,8 @@ const at16 = {
   add: <path d="M7.5 2.5v10M2.5 7.5h10" />,
   subtract: <path d="M2.5 7.5h10" />,
   close: <path d="M3.5 3.5l8 8M11.5 3.5l-8 8" />,
+  moveUp: <path className="bold" d="M7.5 12.5v-9M3.5 7.5l4-4 4 4" />,
+  moveDown: <path className="bold" d="M7.5 2.5v9M3.5 7.5l4 4 4-4" />,
   check: <path className="bold" d="M2.5 8.5l3.5 3.5 7-8.5" />,
   chevronDown: <path d="M4 6l4 4 4-4" />,
   chevronRight: <path d="M6 4l4 4-4 4" />,
@@ -415,6 +417,28 @@ const at20 = {
       <circle className="soft" cx="10" cy="10" r="2.5" />
     </>
   ),
+  conditional: (
+    <>
+      <path className="solid" d="M2 3h8v4h-8z" />
+      <path className="soft" d="M2.5 7.5h15v4h-15z" />
+      <path className="remove" d="M10 13.5h5M10 5.5h7" />
+      <path d="M2.5 3.5h15v13h-15zM2.5 11.5h15M2.5 7.5h15" />
+    </>
+  ),
+  colorScale: (
+    <>
+      <path className="solid" d="M2 3h16v4.5h-16z" />
+      <path className="soft" d="M2.5 7.5h15v4.5h-15z" />
+      <path d="M2.5 12h15v4.5h-15z" />
+    </>
+  ),
+  dataBar: (
+    <>
+      <path className="solid" d="M3 4h13v3h-13zM3 13h9v3h-9z" />
+      <path className="soft" d="M3.5 8.5h5v3h-5z" />
+      <path d="M2.5 2.5v15" />
+    </>
+  ),
   cellStyles: (
     <>
       <path className="solid" d="M2 3h7v6h-7z" />
@@ -445,6 +469,26 @@ const at20 = {
   ),
 
   // Textos, datas e símbolos
+  validation: (
+    <>
+      <path d="M2.5 3.5h9v4h-9zM2.5 11.5h9v4h-9z" />
+      <path className="mark bold" d="M13.5 6l1.5 1.5 3-4" />
+      <path className="remove" d="M14 11.5l4 4M18 11.5l-4 4" />
+    </>
+  ),
+  nextInvalid: (
+    <>
+      <path className="remove" d="M3 5.5l5 5M8 5.5l-5 5" />
+      <path className="mark" d="M4 14.5h12M12.5 11l3.5 3.5-3.5 3.5" />
+    </>
+  ),
+  goal: (
+    <>
+      <circle className="soft" cx="9" cy="11" r="6.5" />
+      <circle cx="9" cy="11" r="3" />
+      <path className="mark" d="M9 11l7.5-7.5M13.5 3.5h3v3" />
+    </>
+  ),
   splitText: (
     <>
       <path d="M2.5 3.5h15v13h-15z" />
@@ -762,6 +806,14 @@ const at32 = {
       <path className="solid" d="M3 5h12v10h-12z" />
       <path className="soft" d="M17.5 5.5h11v9h-11z" />
       <path d="M3.5 17.5h11v9h-11zM17.5 17.5h11v9h-11zM6 22.5h6M20 22.5h6" />
+    </>
+  ),
+  conditionalLarge: (
+    <>
+      <path className="solid" d="M3 5h15v7h-15z" />
+      <path className="soft" d="M3.5 12.5h25v7h-25z" />
+      <path className="remove" d="M20 8.5h6M15 23.5h11" />
+      <path d="M3.5 5.5h25v21h-25zM3.5 12.5h25M3.5 19.5h25M12.5 5.5v21" />
     </>
   ),
   splitLarge: (

@@ -194,7 +194,7 @@ export function Grid(props: GridProps) {
   const onPointerDown = (event: ReactPointerEvent) => {
     if (event.button === 1) return;
     const target = event.target as HTMLElement;
-    if (target.closest("textarea, .column-resizer, .row-resizer, .filter-button")) return;
+    if (target.closest("textarea, .column-resizer, .row-resizer, .filter-button, .list-button")) return;
     // O padrão tiraria o foco do campo de digitação antes de gravarmos o texto.
     event.preventDefault();
     const element = scroller.current!;

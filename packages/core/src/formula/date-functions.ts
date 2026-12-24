@@ -1,4 +1,5 @@
 import { datePartsOf, partsToSerial, partsToTime } from "../excel/dates.ts";
+import { parseDate, parseMoment } from "../excel/typed-text.ts";
 import type { RangeView } from "./range-view.ts";
 import { isError, type CellError, type CellValue } from "./values.ts";
 
@@ -67,6 +68,69 @@ export function weekday(serial: number, type: number): CellValue {
   if (type === 2) return since(1) + 1;
   if (type === 3) return since(1);
   return type >= 11 && type <= 17 ? since(type - 10) + 1 : INVALID;
+}
+
+/** WEEKNUM. A semana 1 é a que tem o dia 1º de janeiro, e o tipo diz em que dia elas começam. */
+export function weekNumber(serial: number, type: number): CellValue {
+  if (type === 21) return isoWeekNumber(serial);
+  const year = datePartsOf(serial)?.year;
+  // Aqui o tipo 3 não existe: ele só muda a numeração dos dias.
+  if (year === undefined || !(type === 1 || type === 2 || (type >= 11 && type <= 17))) return INVALID;
+  const first = partsToSerial(year, 1, 1)!;
+  return Math.floor((Math.floor(serial) - first + (weekday(first, type) as number) - 1) / 7) + 1;
+}
+
+/** ISOWEEKNUM. A semana começa na segunda e pertence ao ano em que cai a quinta-feira dela. */
+export function isoWeekNumber(serial: number): CellValue {
+  const day = Math.floor(serial);
+  const thursday = day - (weekday(day, 2) as number) + 4;
+  const year = datePartsOf(thursday)?.year;
+  return year === undefined || day < 0 ? INVALID : Math.floor((thursday - partsToSerial(year, 1, 1)!) / 7) + 1;
+}
+
+/** YEARFRAC. A base diz como contar: 0 e 4 com meses de 30 dias, 1 com os dias reais, 2 e 3 com anos de 360 e 365. */
+export function yearFraction(start: number, end: number, basis: number): CellValue {
+  const [low, high] = [Math.floor(Math.min(start, end)), Math.floor(Math.max(start, end))];
+  const from = datePartsOf(low);
+  const to = datePartsOf(high);
+  if (!from || !to || basis < 0 || basis > 4) return INVALID;
+  if (basis === 2) return (high - low) / 360;
+  if (basis === 3) return (high - low) / 365;
+  if (basis === 1) return (high - low) / averageYear(from, to, low, high);
+  let [first, last] = [from.day, to.day];
+  if (basis === 4) [first, last] = [Math.min(first, 30), Math.min(last, 30)];
+  else {
+    const endsFebruary = ({ month }: { month: number }, serial: number) => month === 2 && datePartsOf(serial + 1)?.month === 3;
+    if (endsFebruary(from, low)) {
+      if (endsFebruary(to, high)) last = 30;
+      first = 30;
+    }
+    if (last === 31 && first >= 30) last = 30;
+    first = Math.min(first, 30);
+  }
+  return ((to.year - from.year) * 360 + (to.month - from.month) * 30 + last - first) / 360;
+}
+
+type Parts = NonNullable<ReturnType<typeof datePartsOf>>;
+
+/** Quantos dias tem o ano, em média, no período. */
+function averageYear(from: Parts, to: Parts, low: number, high: number): number {
+  const isLeap = (year: number) => (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const isUpToOneYear = to.year === from.year || (to.year === from.year + 1 && (to.month < from.month || (to.month === from.month && to.day <= from.day)));
+  if (!isUpToOneYear) return (partsToSerial(to.year + 1, 1, 1)! - partsToSerial(from.year, 1, 1)!) / (to.year - from.year + 1);
+  if (to.year === from.year) return isLeap(from.year) ? 366 : 365;
+  const hasLeapDay = [from.year, to.year].some((year) => {
+    const day = isLeap(year) ? partsToSerial(year, 2, 29)! : -1;
+    return day >= low && day <= high;
+  });
+  return hasLeapDay ? 366 : 365;
+}
+
+/** DATEVALUE: só a data, mesmo que o texto tenha também a hora. */
+export function readDateText(text: string): CellValue {
+  const trimmed = text.trim();
+  const serial = parseDate(trimmed.split(/\s/)[0]!) === null ? null : parseMoment(trimmed);
+  return serial === null ? { error: "#VALUE!" } : Math.floor(serial);
 }
 
 /** DATEDIF: anos, meses ou dias completos entre duas datas. */

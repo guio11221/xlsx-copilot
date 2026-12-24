@@ -12,15 +12,18 @@ const SUMMED = (args: Expression[]) => [args[2] ?? args[0]!];
 /** Funções cujo resultado está na mesma unidade de alguns argumentos, e quais são eles. */
 const KEEPS_UNIT: Partial<Record<FunctionName, (args: Expression[]) => Expression[]>> = {
   SUM: EVERY, AVERAGE: EVERY, MIN: EVERY, MAX: EVERY, MEDIAN: EVERY, IFERROR: EVERY, IFNA: EVERY,
-  ROUND: FIRST, ROUNDUP: FIRST, ROUNDDOWN: FIRST, ABS: FIRST, LARGE: FIRST, SMALL: FIRST,
+  ROUND: FIRST, ROUNDUP: FIRST, ROUNDDOWN: FIRST, TRUNC: FIRST, CEILING: FIRST, FLOOR: FIRST, MROUND: FIRST, ABS: FIRST, LARGE: FIRST, SMALL: FIRST,
+  MODE: EVERY, "MODE.SNGL": EVERY, STDEV: EVERY, "STDEV.S": EVERY, STDEVP: EVERY, "STDEV.P": EVERY,
+  PERCENTILE: FIRST, "PERCENTILE.INC": FIRST, QUARTILE: FIRST, "QUARTILE.INC": FIRST,
   SUMIFS: FIRST, AVERAGEIFS: FIRST, MAXIFS: FIRST, MINIFS: FIRST,
   IF: (args) => args.slice(1),
+  CHOOSE: (args) => args.slice(1),
   SUMIF: SUMMED,
   AVERAGEIF: SUMMED,
   XLOOKUP: (args) => args.slice(2, 3),
 };
 
-const DATE_FUNCTIONS: ReadonlySet<FunctionName> = new Set(["TODAY", "DATE", "EDATE", "EOMONTH", "WORKDAY"]);
+const DATE_FUNCTIONS: ReadonlySet<FunctionName> = new Set(["TODAY", "DATE", "DATEVALUE", "EDATE", "EOMONTH", "WORKDAY"]);
 const HOURS: NumericFormat = { type: "custom", code: "hh:mm" };
 
 /**

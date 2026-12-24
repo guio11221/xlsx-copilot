@@ -3,6 +3,7 @@ import type { MenuCommand } from "../../shared/desktop-api.ts";
 import type { ChartActions } from "../chart/chart-actions.ts";
 import { CHART_TYPE_LIST, CHART_TYPES } from "../chart/types.tsx";
 import type { StyleChange } from "../document/style.ts";
+import type { ConditionType } from "../rules/drafts.ts";
 import type { IconName } from "../icons/Icon.tsx";
 import { DEFAULT_FONT_SIZE, fontSizeOf, verticalAlignOf } from "../grid/text.ts";
 import type { SheetActions } from "../sheet-actions.ts";
@@ -39,7 +40,7 @@ export interface ViewState {
 }
 
 export type PanelKind = "borders" | "fill" | "color" | "styles" | "symbols" | "formats";
-export type DialogKind = "rowHeight" | "columnWidth" | "sort" | "split";
+export type DialogKind = "rowHeight" | "columnWidth" | "sort" | "split" | "validation" | "goal";
 
 export interface ToolContext {
   actions: SheetActions;
@@ -63,6 +64,8 @@ export interface ToolContext {
   onAddSheet: () => void;
   onPanel: (kind: PanelKind, anchor: Anchor) => void;
   onDialog: (kind: DialogKind) => void;
+  /** Abre as regras de formatação condicional, ou já uma nova, do tipo dado. */
+  onCondition: (start: ConditionType | null) => void;
   /** Começa a digitar na célula. */
   onType: (text: string) => void;
 }
@@ -76,7 +79,7 @@ const group = <Id extends string>(tools: Record<Id, Tool>) => tools;
  * porque recebe funções que usam referências da tela, e elas só podem ser chamadas depois do desenho.
  */
 export function useTools(context: ToolContext) {
-  const { actions, charts, view, onView, zoom, onZoom, onEdit, onFile, onPanel, onDialog } = context;
+  const { actions, charts, view, onView, zoom, onZoom, onEdit, onFile, onPanel, onDialog, onCondition } = context;
   const cell = actions.activeCell;
   const style = cell?.style;
   const role = cell?.role;
@@ -125,6 +128,19 @@ export function useTools(context: ToolContext) {
     fill: { label: "Cor de preenchimento", icon: "fillColor", words: "fundo pintar celula", run: (anchor) => onPanel("fill", anchor) },
     color: { label: "Cor da fonte", icon: "fontColor", words: "letra texto", run: (anchor) => onPanel("color", anchor) },
     styles: { label: "Estilos de célula", text: "Estilos", icon: "cellStyles", words: "titulo total bom ruim destaque galeria", run: (anchor) => onPanel("styles", anchor) },
+
+    ruleCompare: { label: "Destacar por valor…", icon: "conditional", words: "formatacao condicional realcar maior menor entre igual regra", run: () => onCondition("compare") },
+    ruleText: { label: "Destacar textos…", words: "formatacao condicional realcar contem comeca termina regra", run: () => onCondition("text") },
+    ruleTop: { label: "Destacar os maiores ou os menores…", words: "formatacao condicional realcar top 10 primeiros ultimos regra", run: () => onCondition("top") },
+    ruleAverage: { label: "Destacar acima ou abaixo da média…", words: "formatacao condicional realcar regra", run: () => onCondition("average") },
+    ruleDuplicate: { label: "Destacar valores repetidos…", words: "formatacao condicional realcar duplicados duplicatas unicos regra", run: () => onCondition("duplicate") },
+    ruleBlank: { label: "Destacar células vazias…", words: "formatacao condicional realcar em branco preenchidas regra", run: () => onCondition("blank") },
+    ruleFormula: { label: "Destacar com uma fórmula…", words: "formatacao condicional realcar linha inteira regra", run: () => onCondition("formula") },
+    ruleScale: { label: "Escala de cores…", icon: "colorScale", words: "formatacao condicional mapa de calor gradiente regra", run: () => onCondition("scale") },
+    ruleBar: { label: "Barras de dados…", icon: "dataBar", words: "formatacao condicional grafico na celula regra", run: () => onCondition("bar") },
+    rules: { label: "Gerenciar as regras de formatação…", words: "formatacao condicional editar apagar ordem", run: () => onCondition(null) },
+    clearRules: { label: "Tirar as regras da seleção", icon: "eraser", words: "formatacao condicional limpar apagar", run: () => actions.clearConditionalFormats(false) },
+    clearSheetRules: { label: "Tirar as regras da aba", words: "formatacao condicional limpar apagar todas", run: () => actions.clearConditionalFormats(true) },
 
     alignTop: { label: "Alinhar em cima", icon: "alignTop", pressed: vertical === "top", run: alignVertical("top") },
     alignMiddle: { label: "Alinhar no meio", icon: "alignMiddle", pressed: vertical === "middle", words: "vertical", run: alignVertical("middle") },
@@ -206,6 +222,9 @@ export function useTools(context: ToolContext) {
     removeDuplicates: { label: "Remover linhas repetidas", text: "Remover repetidas", icon: "removeDuplicates", words: "duplicatas duplicadas", run: actions.removeDuplicates },
     splitText: { label: "Dividir o texto em colunas…", text: "Texto em colunas", icon: "splitText", words: "separar delimitador virgula", run: () => onDialog("split") },
     toNumbers: { label: "Converter texto em número", text: "Texto em número", icon: "toNumber", words: "transformar", run: actions.toNumbers },
+    validation: { label: "Validação de dados…", text: "Validação de dados", icon: "validation", pressed: actions.activeValidation !== null, words: "lista suspensa opcoes restringir regra permitir", run: () => onDialog("validation") },
+    nextInvalid: { label: "Ir para o próximo valor inválido da aba", text: "Próximo inválido", icon: "nextInvalid", words: "validacao circular verificar", run: actions.nextInvalid },
+    goalSeek: { label: "Atingir meta…", text: "Atingir meta", icon: "goal", words: "teste de hipoteses resultado objetivo simular descobrir valor", run: () => onDialog("goal") },
     trimText: { label: "Tirar espaços sobrando", text: "Tirar espaços", icon: "trimText", words: "arrumar limpar", run: () => actions.transformText("trim") },
     upperCase: { label: "Passar para maiúsculas", text: "Maiúsculas", icon: "upperCase", words: "caixa alta texto", run: () => actions.transformText("upper") },
     lowerCase: { label: "Passar para minúsculas", text: "Minúsculas", icon: "lowerCase", words: "caixa baixa texto", run: () => actions.transformText("lower") },

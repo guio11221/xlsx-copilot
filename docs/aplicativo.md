@@ -72,6 +72,32 @@ Na guia Dados:
 - *Maiúsculas*, *Minúsculas*, *Nomes Próprios* e *Tirar espaços* mudam o texto na própria
   célula, sem fórmula. O que já é fórmula, número ou data fica como está.
 
+## Destacar células
+
+*Página Inicial › Condicional* muda a aparência das células conforme o valor: acima de um
+número, com um texto, repetidas, entre as maiores, ou onde uma fórmula der VERDADEIRO. Também
+há escalas de cores e barras de dados. *Gerenciar as regras* mostra todas, na ordem em que
+valem.
+
+Para destacar a linha inteira, selecione a lista toda e use uma fórmula com a coluna fixa,
+como `=$D2="Atrasado"`.
+
+## Controlar o que pode ser digitado
+
+*Dados › Validação de dados* limita as células a uma lista de opções, a números, datas ou horas
+em uma faixa, a um tamanho de texto ou a uma fórmula. Uma célula com lista ganha um botão ao
+lado; Alt+↓ também a abre. As opções podem ser escritas ali ou vir de um intervalo, como
+`=Listas!A2:A20`.
+
+A validação vale para o que é digitado. *Próximo inválido* acha o que já estava na planilha
+ou foi colado.
+
+## Atingir meta
+
+*Dados › Atingir meta* responde perguntas como "quanto preciso vender para sobrar 5.000?". Diga
+a célula com a fórmula, o resultado desejado e a célula que pode mudar. O valor encontrado
+aparece antes de ser usado.
+
 ## Fórmulas
 
 As funções são escritas em português, com ponto e vírgula: `=SOMASE(A1:A9;"Sul";B1:B9)`.
@@ -133,7 +159,8 @@ arquivos montados para os testes; ainda não com um conjunto grande de planilhas
 ## O que ainda não vem de outros arquivos
 
 - Imagens, macros, tabelas dinâmicas, comentários e links
-- Validação de dados e formatação condicional
+- Regras de formatação com ícones ou por desvio padrão. As outras, e as validações, vêm de
+  `.xlsx` e `.xlsm`, mas não de `.xls` e `.xlsb`
 - Gráficos de `.xls`, e os de radar, bolhas, ações e superfície
 - Filtros por cor, por condição ("maior que") ou pelos dez maiores, quando a lista de valores
   não basta para refazê-los. As linhas que eles escondiam continuam ocultas
@@ -161,6 +188,7 @@ Os de copiar, colar, desfazer, negrito e localizar são os de sempre. Estes tamb
 | Ctrl+Shift+9 | Reexibe as linhas ocultas dentro da seleção ou ao lado dela |
 | Ctrl+;, Ctrl+Shift+; | Escreve a data de hoje ou a hora atual |
 | Alt+= | Soma automática |
+| Alt+↓ | Abre a lista de opções da célula |
 | Ctrl++, Ctrl+- | Insere ou exclui linhas. Com colunas inteiras selecionadas, age nelas |
 | Ctrl+Espaço, Shift+Espaço | Seleciona a coluna ou a linha |
 | Ctrl+A | Seleciona os dados em volta |

@@ -19,6 +19,7 @@ import {
 import { translateFormula } from "./formulas.ts";
 import { cutText, type LossCell, type LossCode, type LossList } from "./losses.ts";
 import { usableNames } from "./names.ts";
+import { translateConditions, translateValidations } from "./rules.ts";
 import type { RawWorkbook } from "./raw.ts";
 import { damaged } from "./read-error.ts";
 import type { ReadStyle } from "./styles.ts";
@@ -51,7 +52,7 @@ export class SheetTranslator {
     this.#results = results;
   }
 
-  read({ cells: rawCells, columns, rowHeights: heights, merges, frozen, features, hiddenRows, hiddenColumns, filter }: RawSheet): SheetSpec {
+  read({ cells: rawCells, columns, rowHeights: heights, merges, frozen, features, hiddenRows, hiddenColumns, filter, conditions, validations }: RawSheet): SheetSpec {
     const { accepted, covered } = this.#readMerges(merges);
     for (const [feature, count] of features) {
       // Só os gráficos são contados na mensagem.
@@ -96,6 +97,13 @@ export class SheetTranslator {
       rows: groupLines([...hiddenRows].filter((row) => row <= last)).map((lines) => formatLines(lines, "row")),
       columns: groupLines(hiddenColumns.flatMap(({ from, to }) => range(Math.max(from, 1), Math.min(to, lastColumn)))).map((lines) => formatLines(lines, "col")),
     };
+    const translate = (formula: string) => translateFormula(formula, this.#sheetNames[this.#index]!, this.#sheetNames, this.#names);
+    const { styles, isSimplified, theme } = this.#parts.ruleLooks ?? { styles: [], isSimplified: false, theme: [] };
+    const formats = translateConditions(conditions, styles, theme, translate);
+    const checks = translateValidations(validations, translate);
+    if (formats.isMissing) this.#losses.add("conditionalFormatting");
+    if (checks.isMissing) this.#losses.add("dataValidation");
+    if (formats.isSimplified || (isSimplified && conditions.length > 0)) this.#losses.add("conditionalLook");
     const rows = Math.min(Math.trunc(frozen.rows) || 0, 1000);
     const cols = Math.min(Math.trunc(frozen.cols) || 0, 100);
     return {
@@ -109,6 +117,8 @@ export class SheetTranslator {
       ...((hidden.rows.length > 0 || hidden.columns.length > 0) && { hidden }),
       // O que ele mostra só dá para saber com as células prontas: veja `restoreFilters`.
       ...(filter && { filter: { range: formatRange(filter.area), columns: {} } }),
+      ...(formats.rules.length > 0 && { conditionalFormats: formats.rules }),
+      ...(checks.rules.length > 0 && { validations: checks.rules }),
     };
   }
 

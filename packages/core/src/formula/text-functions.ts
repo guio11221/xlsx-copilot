@@ -2,7 +2,9 @@ import { EXCEL } from "../excel/limits.ts";
 import { checkFormatCode } from "../excel/format-code.ts";
 import { formatFromPortuguese } from "../excel/format-edit.ts";
 import { formatValue, IMPOSSIBLE_DATE } from "../excel/format-value.ts";
-import { limitText, toNumber, toText } from "./convert.ts";
+import { hasInvalidCharacter } from "../excel/text.ts";
+import { parseMoment, parseNumber } from "../excel/typed-text.ts";
+import { limitText, significant, toNumber, toText } from "./convert.ts";
 import { wildcardPattern } from "./criteria.ts";
 import type { RangeView } from "./range-view.ts";
 import { isError, type CellError, type CellValue } from "./values.ts";
@@ -40,6 +42,42 @@ export function capitalize(text: string): string {
 export function repeat(text: string, times: number): CellValue {
   if (times < 0 || text.length * times > EXCEL.maxCellText) return { error: "#VALUE!" };
   return text.repeat(times);
+}
+
+/** VALUE: lê um número, uma porcentagem, uma data ou uma hora como se tivessem sido digitados no Excel em português. */
+export function readValue(value: Exclude<CellValue, CellError>): CellValue {
+  if (value === null) return 0;
+  if (typeof value === "number") return value;
+  if (typeof value === "boolean") return { error: "#VALUE!" };
+  const text = value.trim();
+  const percent = /^(.*\d)\s*%$/.exec(text);
+  const number = parseNumber(percent ? percent[1]! : text);
+  if (number !== null) return percent ? significant(number / 100) : number;
+  return parseMoment(text) ?? { error: "#VALUE!" };
+}
+
+/** REPLACE: troca o que está em uma posição, seja o que for. */
+export function replaceAt(text: string, start: number, count: number, replacement: string): CellValue {
+  if (start < 1 || count < 0) return { error: "#VALUE!" };
+  return limitText(text.slice(0, start - 1) + replacement + text.slice(start - 1 + count));
+}
+
+/** Os caracteres de 128 a 159 no Windows. Os outros têm o mesmo número em qualquer lugar. */
+const WINDOWS = "€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ";
+
+export function characterOf(code: number): CellValue {
+  if (code < 1 || code > 255) return { error: "#VALUE!" };
+  const character = WINDOWS[code - 128] ?? String.fromCharCode(code);
+  // Os de controle não cabem em um arquivo xlsx.
+  return hasInvalidCharacter(character) ? { error: "#VALUE!" } : character;
+}
+
+export function codeOf(text: string): CellValue {
+  if (text === "") return { error: "#VALUE!" };
+  const at = WINDOWS.indexOf(text[0]!);
+  const code = at >= 0 ? at + 128 : text.charCodeAt(0);
+  // O que o Windows não tem vira uma interrogação.
+  return code > 255 ? 63 : code;
 }
 
 let last = { code: "", format: "" };

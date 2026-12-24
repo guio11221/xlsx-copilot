@@ -1,4 +1,5 @@
 import { walk, type CellReference, type Expression } from "./ast.ts";
+import type { FunctionName } from "./functions.ts";
 
 export interface ReferencedRange {
   from: CellReference;
@@ -7,10 +8,19 @@ export interface ReferencedRange {
   sheet?: string;
 }
 
-/** Todas as células que a fórmula lê, na ordem em que aparecem. */
-export function referencedRanges(expression: Expression): ReferencedRange[] {
+/** Funções que só olham onde o intervalo está, e não o que há nele. */
+const POSITION_FUNCTIONS: ReadonlySet<FunctionName> = new Set(["ROW", "COLUMN", "ROWS", "COLUMNS"]);
+
+/**
+ * Todas as células que a fórmula cita, na ordem em que aparecem. Com `onlyRead`, só
+ * as que mudam o resultado: `ROWS(A$1:A1)` escrita em A1 não é uma referência circular.
+ */
+export function referencedRanges(expression: Expression, { onlyRead = false } = {}): ReferencedRange[] {
   const ranges: ReferencedRange[] = [];
+  const skipped = new Set<Expression>();
   walk(expression, (node) => {
+    if (skipped.has(node)) return;
+    if (onlyRead && node.kind === "call" && POSITION_FUNCTIONS.has(node.name)) node.args.forEach((arg) => skipped.add(arg));
     if (node.kind === "cell") ranges.push(rangeIn(node.sheet, node.ref, node.ref));
     if (node.kind === "range") ranges.push(rangeIn(node.sheet, node.from, node.to));
     // SUMIF e AVERAGEIF leem a partir do canto do terceiro argumento uma área do tamanho do

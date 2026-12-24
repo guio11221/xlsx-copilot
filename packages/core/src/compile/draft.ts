@@ -43,7 +43,17 @@ function cleanSheet(sheet: CompiledSheet, name: string, known: ReadonlySet<strin
     const address = formatAddress(cell);
     if (!cells.has(address)) cells.set(address, cleanCell(cell, known));
   }
-  return { ...sheet, name, cells: [...cells.values()], charts: sheet.charts.filter((chart) => !hasBadText(chart)) };
+  // As regras com problema já ficaram de fora. Falta a que cita uma aba que mudou de nome aqui.
+  const keeps = ({ formulas }: { formulas: string[] }) => formulas.every((formula) => isWritable(formula, known));
+  return {
+    ...sheet,
+    name,
+    cells: [...cells.values()],
+    charts: sheet.charts.filter((chart) => !hasBadText(chart)),
+    conditionalFormats: sheet.conditionalFormats.filter(keeps),
+    // O intervalo de uma lista só é uma fórmula dentro de uma função. As opções escritas não citam nada.
+    validations: sheet.validations.filter((rule) => keeps(rule.rule.type === "list" ? { formulas: rule.rule.values ? [] : rule.formulas.map((source) => `ROWS(${source})`) } : rule)),
+  };
 }
 
 function cleanCell({ formula, numberFormat, ...cell }: CompiledCell, known: ReadonlySet<string>): CompiledCell {

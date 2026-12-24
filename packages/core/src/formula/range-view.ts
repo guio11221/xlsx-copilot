@@ -8,6 +8,10 @@ export interface CellReader {
   within(from: CellReference, to: CellReference): Iterable<{ row: number; col: number; value: CellValue }>;
   /** Última linha com algum valor. */
   lastRow: number;
+  /** Se a linha não aparece. O filtro sempre conta; `chosen` inclui as escondidas à mão. */
+  isHidden?(row: number, chosen: boolean): boolean;
+  /** Se a célula é um SUBTOTAL, que os outros ignoram para nada ser somado duas vezes. */
+  isSubtotal?(row: number, col: number): boolean;
 }
 
 /** Intervalo recebido por uma função. As posições começam em 0, no canto dele. */
@@ -23,6 +27,8 @@ export interface RangeView {
   resize(rows: number, cols: number): RangeView;
   /** Identifica o intervalo, para reaproveitar o índice de busca. */
   source: { reader: CellReader; key: string } | null;
+  /** Uma conta com intervalos. Depois de `usedRows`, as linhas dela não são vazias, mas são todas iguais. */
+  isComputed?: true;
 }
 
 export function viewCells(reader: CellReader, from: CellReference, to: CellReference): RangeView {
@@ -39,6 +45,23 @@ export function viewCells(reader: CellReader, from: CellReference, to: CellRefer
     resize: (height, width) => viewCells(reader, from, { ...from, row: from.row + height - 1, col: from.col + width - 1 }),
     source: { reader, key: `${from.row},${from.col},${to.row},${to.col}` },
   };
+}
+
+/** Uma conta feita célula a célula sobre intervalos. O valor de cada posição só é calculado quando alguém o lê. */
+export function viewComputed(rows: number, cols: number, usedRows: number, at: RangeView["at"]): RangeView {
+  const view: RangeView = {
+    rows,
+    cols,
+    usedRows: Math.min(usedRows, rows),
+    at: (row, col) => (row < rows && col < cols ? at(row, col) : null),
+    *filled() {
+      for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) yield { row, col, value: at(row, col) };
+    },
+    resize: (height, width) => viewComputed(height, width, usedRows, view.at),
+    source: null,
+    isComputed: true,
+  };
+  return view;
 }
 
 /** Índices já criados em cada aba, ou `"seen"` para um intervalo usado uma só vez. */

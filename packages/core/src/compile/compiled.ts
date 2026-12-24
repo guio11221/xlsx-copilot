@@ -1,4 +1,4 @@
-import type { CellStyle, ChartType, NumericFormat } from "@xlsx-copilot/spec";
+import type { CellStyle, ChartType, ConditionalFormat, NumericFormat, Validation } from "@xlsx-copilot/spec";
 import type { Area, Position } from "../excel/address.ts";
 import type { CellValue } from "../formula/values.ts";
 
@@ -14,7 +14,7 @@ export interface CompiledCell {
   value: CellValue;
   /** Fórmula na sintaxe do Excel, sem o `=`. */
   formula?: string;
-  /** O resultado muda com o passar dos dias, porque a fórmula usa TODAY ou NOW direta ou indiretamente. */
+  /** O resultado muda sozinho, porque a fórmula usa TODAY, NOW ou um número aleatório, direta ou indiretamente. */
   isDaily?: true;
   /** Código de formato do Excel, como `0.00%`. */
   numberFormat?: string;
@@ -89,6 +89,13 @@ export interface CompiledFilter {
   hiddenRows: ReadonlySet<number>;
 }
 
+/** Uma regra de formatação condicional ou de validação, com as fórmulas na sintaxe do Excel. */
+export interface CompiledRule<Rule> {
+  rule: Rule;
+  area: Area;
+  formulas: string[];
+}
+
 export interface CompiledSheet {
   name: string;
   cells: CompiledCell[];
@@ -105,6 +112,8 @@ export interface CompiledSheet {
   hiddenColumns: ReadonlySet<number>;
   filter: CompiledFilter | null;
   charts: CompiledChart[];
+  conditionalFormats: CompiledRule<ConditionalFormat>[];
+  validations: CompiledRule<Validation>[];
 }
 
 /** A planilha em células, pronta para virar arquivo ou aparecer na tela. */

@@ -100,7 +100,7 @@ describe("células", () => {
   it("troca pelo valor o que o motor não calcula, e diz por quê", async () => {
     const { cells, losses, messages } = await read({
       sheets: [
-        `<row r="1"><c r="A1"><v>5</v></c>${formula("B1", "Plan1!A1*2", "10")}${formula("C1", "Plan2!A1", "0")}${formula("D1", "SUBTOTAL(9,A:A)", "3")}${formula("E1", "TotalGeral*2", "8")}` +
+        `<row r="1"><c r="A1"><v>5</v></c>${formula("B1", "Plan1!A1*2", "10")}${formula("C1", "Plan2!A1", "0")}${formula("D1", "AGGREGATE(9,0,A:A)", "3")}${formula("E1", "TotalGeral*2", "8")}` +
           `${formula("F1", "OFFSET(A1,1,1)", null)}${formula("G1", "A1:A2*2", "10", ' t="array" ref="G1:G2"')}${formula("H1", 'LEN("Plan2!A1; A:A")', "13")}${formula("I1", "[1]Plan1!A1", "4")}</row>`,
         "",
       ],
@@ -110,7 +110,7 @@ describe("células", () => {
       F1: { value: "=OFFSET(A1,1,1)" }, G1: { value: 10 }, H1: { formula: 'LEN("Plan2!A1; A:A")' }, I1: { value: 4 },
     });
     expect(losses).toEqual({ formulaExternal: 1, formulaFunction: 1, formulaOther: 2, formulaNoResult: 1 });
-    expect(messages.join()).toContain("SUBTOTAL");
+    expect(messages.join()).toContain("AGREGAR");
   });
 
   it("aceita a marca das funções novas e não estranha o resultado antigo de HOJE", async () => {
@@ -174,7 +174,7 @@ describe("células", () => {
 
   it("lista os recursos que ficaram de fora, e ignora extensões", async () => {
     const { losses } = await read({
-      sheets: ['<sheetViews><sheetView><pane state="frozen"/></sheetView></sheetViews><sheetData><row r="1" hidden="1"><c r="A1"><v>1</v></c></row></sheetData><dataValidations><dataValidation/></dataValidations><extLst><ext><conditionalFormatting/></ext></extLst>'],
+      sheets: ['<sheetViews><sheetView><pane state="frozen"/></sheetView></sheetViews><sheetData><row r="1" hidden="1"><c r="A1"><v>1</v></c></row></sheetData><dataValidations><dataValidation type="list"/></dataValidations><extLst><ext><conditionalFormatting/></ext></extLst>'],
       extra: { "xl/vbaProject.bin": "" },
     });
     expect(Object.keys(losses).sort()).toEqual(["dataValidation", "macro"]);

@@ -1,13 +1,19 @@
-import type { Area, CompiledCell, Position, PreviewSheet } from "@xlsx-copilot/core";
+import type { Area, CompiledCell, Position, PreviewSheet, RuleLook } from "@xlsx-copilot/core";
 import { indexMerges } from "../document/merges.ts";
+
+/** Uma célula como a grade a desenha. */
+export interface GridCell extends CompiledCell {
+  /** A barra de dados, atrás do valor. */
+  bar?: RuleLook["bar"];
+}
 
 /** As células de uma aba, organizadas para a tela achar rápido o que precisa. */
 export interface SheetCells {
-  at(position: Position): CompiledCell | undefined;
+  at(position: Position): GridCell | undefined;
   isFilled(position: Position): boolean;
   /** Células de uma linha, da esquerda para a direita. */
-  inRow(row: number): readonly CompiledCell[];
-  within(area: Area): CompiledCell[];
+  inRow(row: number): readonly GridCell[];
+  within(area: Area): GridCell[];
   /** Áreas mescladas da aba. */
   merges: readonly Area[];
   /** A área mesclada em que a célula está, se houver. */
@@ -24,7 +30,7 @@ export interface SheetCells {
 const NONE: ReadonlySet<number> = new Set();
 
 export function indexCells({ cells, merges, hiddenRows, hiddenColumns, filter }: Pick<PreviewSheet, "cells" | "merges" | "hiddenRows" | "hiddenColumns" | "filter">): SheetCells {
-  const rows = new Map<number, CompiledCell[]>();
+  const rows = new Map<number, GridCell[]>();
   const used: Area = { top: 1, left: 1, bottom: 1, right: 1 };
   for (const cell of cells) {
     const row = rows.get(cell.row);

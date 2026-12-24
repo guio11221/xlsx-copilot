@@ -1,6 +1,6 @@
 import { EXCEL } from "../excel/limits.ts";
 import { walk, type BinaryOperator, type CellReference, type Expression } from "./ast.ts";
-import { acceptsRange, infoOf, isFunctionName, PORTUGUESE_NAMES, portugueseName } from "./functions.ts";
+import { acceptsRange, ARRAY_FUNCTIONS, ELEMENTWISE_FUNCTIONS, infoOf, isFunctionName, PORTUGUESE_NAMES, portugueseName } from "./functions.ts";
 import { FormulaSyntaxError, tokenize } from "./tokenize.ts";
 
 /**
@@ -214,8 +214,19 @@ function isAddress(node: Expression): boolean {
 /** Um intervalo só faz sentido nos argumentos que aceitam vários valores. */
 function checkRanges(expression: Expression): void {
   const allowed = new Set<Expression>();
+  /** Dentro de SUMPRODUCT, uma conta com intervalos é feita célula a célula. */
+  const allowInside = (node: Expression): void => {
+    allowed.add(node);
+    if (node.kind === "group") allowInside(node.inner);
+    if (node.kind === "unary") allowInside(node.operand);
+    if (node.kind === "binary") [node.left, node.right].forEach(allowInside);
+    if (node.kind === "call" && ELEMENTWISE_FUNCTIONS.has(node.name)) node.args.forEach(allowInside);
+  };
   walk(expression, (node) => {
-    if (node.kind === "call") node.args.forEach((arg, index) => acceptsRange(node.name, index) && allowed.add(arg));
+    if (node.kind === "call") {
+      const allow = ARRAY_FUNCTIONS.has(node.name) ? allowInside : (arg: Expression) => allowed.add(arg);
+      node.args.forEach((arg, index) => acceptsRange(node.name, index) && allow(arg));
+    }
     if (node.kind === "range" && !allowed.has(node)) {
       throw new FormulaSyntaxError("Um intervalo, como A1:B5, só pode ser usado em funções como SOMA.");
     }

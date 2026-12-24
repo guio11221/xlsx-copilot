@@ -20,6 +20,7 @@ import {
   type Block,
   type Chart,
   type Column,
+  type ConditionalFormat,
   type FreeCell,
   type NumericFormat,
   type Position,
@@ -28,6 +29,7 @@ import {
   type RowValue,
   type SheetSpec,
   type TableBlock,
+  type Validation,
 } from "@xlsx-copilot/core";
 import { findTarget } from "../grid/target.ts";
 import { contains, covers, intersects } from "./areas.ts";
@@ -38,6 +40,7 @@ import { EditError } from "./edit-error.ts";
 import { parseFreeInput, parseInput } from "./input.ts";
 import { keyFromHeader } from "./keys.ts";
 import { deleteFromMerges, indexMerges, insertIntoMerges, moveArea, type Axis, type Span } from "./merges.ts";
+import { clearRules, moveRules } from "./rules.ts";
 import { bordersOf, isEmptyCell, mergeStyle, withBorders, withoutBorder, withStyle, type BorderKind, type BorderLine, type StyleChange } from "./style.ts";
 import { editTable } from "./table.ts";
 import { changeHidden, deleteFromFilter, insertIntoFilter, readFilter, readHidden, writeFilter, writeHidden, type Filter, type HiddenLines } from "./visibility.ts";
@@ -48,6 +51,10 @@ export type { Axis } from "./merges.ts";
 const WHOLE_LINE_LIMIT = 100;
 
 const COVERED = "Esse lugar está dentro de uma área mesclada. Desfaça a mesclagem ou escolha outras células.";
+
+/** O teto do documento para cada aba. */
+const MAX_RULES = 2000;
+const TOO_MANY_RULES = "Uma aba pode ter até 2.000 regras. Apague as que não usa mais.";
 
 /** Palavras de quem está escrevendo um total abaixo da tabela, e não outra linha dela. */
 const LOOKS_LIKE_TOTAL = /^\s*(sub)?tota(l|is)|^\s*(soma|média|media)\b/i;
@@ -73,6 +80,8 @@ export class SheetEditor {
   /** Linhas que o filtro esconde. As edições em várias células passam por cima delas. */
   readonly #skipped: ReadonlySet<number>;
   #charts: Chart[];
+  #conditionalFormats: ConditionalFormat[];
+  #validations: Validation[];
   #blocks: Block[];
   #placed: PreviewBlock[];
   /** Tabelas cujas linhas já foram copiadas e podem ser alteradas no lugar. */
@@ -91,6 +100,8 @@ export class SheetEditor {
     this.#merges = (sheet.merges ?? []).flatMap((range) => parseRange(range) ?? []);
     this.#frozen = sheet.frozen ?? { rows: 0, cols: 0 };
     this.#charts = sheet.charts ?? [];
+    this.#conditionalFormats = sheet.conditionalFormats ?? [];
+    this.#validations = sheet.validations ?? [];
     this.#blocks = [...sheet.blocks];
     this.#placed = placeBlocks(sheet);
     this.#hidden = readHidden(sheet.hidden);
@@ -103,7 +114,7 @@ export class SheetEditor {
       const across = { from: area.left, to: area.right };
       this.#adjustFormulas({ kind: "extend", firstRow: area.top + 1, lastRow: area.bottom, count, across });
     }
-    const { cells = {}, columnWidths = {}, rowHeights = {}, merges = [], frozen = { rows: 0, cols: 0 }, charts = [], hidden, filter, ...rest } = this.#sheet;
+    const { cells = {}, columnWidths = {}, rowHeights = {}, merges = [], frozen = { rows: 0, cols: 0 }, charts = [], conditionalFormats = [], validations = [], hidden, filter, ...rest } = this.#sheet;
     const mergesNow = this.#merges.map(formatRange);
     const hiddenNow = writeHidden(this.#hidden);
     const filterNow = writeFilter(this.#followTable());
@@ -118,8 +129,9 @@ export class SheetEditor {
       mergesNow.every((range, index) => range === merges[index]) &&
       sameEntries(this.#frozen, frozen) &&
       JSON.stringify([hiddenNow, filterNow]) === JSON.stringify([hidden, filter]) &&
-      this.#charts.length === charts.length &&
-      this.#charts.every((chart, index) => chart === charts[index]);
+      sameItems(this.#charts, charts) &&
+      sameItems(this.#conditionalFormats, conditionalFormats) &&
+      sameItems(this.#validations, validations);
     if (unchanged) return this.#sheet;
     return {
       ...rest,
@@ -132,6 +144,8 @@ export class SheetEditor {
       ...(hiddenNow && { hidden: hiddenNow }),
       ...(filterNow && { filter: filterNow }),
       ...(this.#charts.length > 0 && { charts: this.#charts }),
+      ...(this.#conditionalFormats.length > 0 && { conditionalFormats: this.#conditionalFormats }),
+      ...(this.#validations.length > 0 && { validations: this.#validations }),
     };
   }
 
@@ -339,6 +353,20 @@ export class SheetEditor {
 
   clearFilter(): void {
     if (this.#filter) this.#filter = { ...this.#filter, columns: new Map() };
+  }
+
+  // Regras
+
+  setConditionalFormats(rules: ConditionalFormat[]): void {
+    if (rules.length > MAX_RULES) throw new EditError(TOO_MANY_RULES);
+    this.#conditionalFormats = rules;
+  }
+
+  /** Troca a validação de uma área. `null` só tira a que houver. */
+  setValidation(area: Area, rule: Validation | null): void {
+    const others = clearRules(this.#validations, area);
+    if (others.length >= MAX_RULES) throw new EditError(TOO_MANY_RULES);
+    this.#validations = rule ? [...others, rule] : others;
   }
 
   // Mesclagem
@@ -995,6 +1023,8 @@ export class SheetEditor {
       if (formula !== cell.formula) this.#cells[address] = { ...cell, formula };
     }
     this.#charts = this.#charts.map((chart) => mapChartRanges(chart, (range) => adjustFormula(range, change, place)));
+    this.#conditionalFormats = moveRules(this.#conditionalFormats, change, this.#sheet.name);
+    this.#validations = moveRules(this.#validations, change, this.#sheet.name);
   }
 
   #bottomOfParent(block: Block, placed: PreviewBlock[]): number | null {
@@ -1175,6 +1205,10 @@ function inferColumn(base: { key: string; header: string }, cells: readonly (Fre
 /** O que sobra de uma célula escondida por uma mesclagem. */
 function onlyBorders({ style }: FreeCell): FreeCell {
   return style?.borders ? { style: { borders: style.borders, ...(style.borderLines && { borderLines: style.borderLines }) } } : {};
+}
+
+function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
+  return a.length === b.length && a.every((item, index) => item === b[index]);
 }
 
 function hasNoContent(cell: FreeCell | undefined): boolean {

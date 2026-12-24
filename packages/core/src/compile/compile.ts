@@ -3,18 +3,20 @@ import type { AnalyzedSheet, AnalyzedWorkbook } from "../analysis/analyze.ts";
 import { isStyleOnly, type AnalyzedCell } from "../analysis/cells.ts";
 import { tableRowCount } from "../analysis/layout.ts";
 import type { SummaryTarget } from "../analysis/summary.ts";
-import { formatAddress, type Position } from "../excel/address.ts";
+import { formatAddress, type Area, type Position } from "../excel/address.ts";
 import { dateToSerial, momentToSerial } from "../excel/dates.ts";
 import { momentParts, totalFormat } from "../excel/format-code.ts";
 import { displayLength, TEXT_FORMAT, toNumberFormat } from "../excel/number-format.ts";
 import { CellIndex } from "../formula/cell-index.ts";
 import { aggregate } from "../formula/aggregate.ts";
+import { walk } from "../formula/ast.ts";
 import { evaluate, MISSING_SHEET } from "../formula/evaluate.ts";
 import { printFormula } from "../formula/print.ts";
 import type { CellReader } from "../formula/range-view.ts";
 import { DailyCells } from "./daily-cells.ts";
 import type { CellValue } from "../formula/values.ts";
 import { compileCharts } from "./charts.ts";
+import { applyRules, compileRule, Validator, type RuleLook, type SheetReaders } from "./rules.ts";
 import { compileFilter } from "./filter.ts";
 import type { CompiledCell, CompiledSheet } from "./compiled.ts";
 import { ColumnWidths } from "./widths.ts";
@@ -29,6 +31,8 @@ interface SheetState {
   /** Valores já conhecidos, para as fórmulas. */
   values: CellIndex<CellValue>;
   reader: CellReader;
+  /** Endereços das fórmulas com SUBTOTAL. */
+  subtotals: Set<string>;
   /** Células que só pintam uma parte de um bloco, e já foram aplicadas nele. */
   covered: Set<AnalyzedCell>;
   /** Células mescladas com as colunas ao lado. O tamanho delas não vale para a primeira coluna. */
@@ -42,33 +46,82 @@ interface SheetState {
  * mostrar a planilha enquanto ela é corrigida: fórmulas com erro aparecem como
  * `#NAME?`, e blocos sem posição são omitidos.
  */
-export function compileSheets({ sheets, formulas, findSheet }: AnalyzedWorkbook): CompiledSheet[] {
+export function compileSheets(workbook: AnalyzedWorkbook): CompiledSheet[] {
+  return compileWithRules(workbook).map(({ sheet }) => sheet);
+}
+
+/** O que só a tela usa de uma aba. O arquivo leva as regras, e quem as aplica é o Excel. */
+export interface SheetRules {
+  /** A formatação condicional já aplicada, pelo endereço. A conta só é feita na primeira vez que alguém pede. */
+  looks: () => ReadonlyMap<string, RuleLook>;
+  validator: Validator;
+}
+
+export function compileWithRules(workbook: AnalyzedWorkbook): { sheet: CompiledSheet; rules: SheetRules }[] {
+  const { sheets, formulas } = workbook;
+  let states = calculate(workbook);
+  // O filtro olha os valores prontos, e um gráfico não mostra o que está escondido.
+  const visibility = sheets.map(({ hiddenRows: chosen, hiddenColumns, filter: source }, index) => {
+    const filter = source && compileFilter(source, states[index]!.cells);
+    return { filter, hiddenColumns, hiddenRows: filter ? new Set([...chosen, ...filter.hiddenRows]) : chosen };
+  });
+  // SUBTOTAL depende do que está escondido, que só se descobre com os valores prontos. Então a conta é refeita.
+  if (visibility.some(({ hiddenRows }) => hiddenRows.size > 0) && formulas.some(usesSubtotal)) states = calculate(workbook, visibility);
+  const chartsOf = compileCharts(sheets, states, visibility);
+  return sheets.map(({ name, columnWidths, rowHeights, merges, frozen, conditionalFormats, validations }, index) => {
+    const { cells, widths } = states[index]!;
+    const indexOf = (other: string | undefined) => (other === undefined ? index : (workbook.findSheet(other) ?? -1));
+    const readers: SheetReaders = (other) => states[indexOf(other)]?.reader ?? MISSING_SHEET;
+    let looks: ReadonlyMap<string, RuleLook> | null = null;
+    const rules: SheetRules = {
+      looks: () => (looks ??= applyRules(conditionalFormats, readers, usedArea(cells))),
+      validator: new Validator(validations, readers, (other, { row, col }) => states[indexOf(other)]?.cells.find((cell) => cell.row === row && cell.col === col)?.format),
+    };
+    for (const [col, width] of columnWidths) widths.override(col, width);
+    const sheet = {
+      name, cells, columnWidths: widths.resolve(), rowHeights, merges, frozen, ...visibility[index]!, charts: chartsOf[index]!,
+      conditionalFormats: conditionalFormats.map(compileRule), validations: validations.map(compileRule),
+    };
+    return { sheet, rules };
+  });
+}
+
+function usedArea(cells: readonly CompiledCell[]): Area {
+  const used = { top: 1, left: 1, bottom: 1, right: 1 };
+  for (const { row, col } of cells) {
+    used.bottom = Math.max(used.bottom, row);
+    used.right = Math.max(used.right, col);
+  }
+  return used;
+}
+
+type Visibility = Pick<CompiledSheet, "filter" | "hiddenRows">;
+
+/** Calcula os blocos e as fórmulas de todas as abas. Sem `visibility`, tudo está à vista. */
+function calculate({ sheets, formulas, findSheet }: AnalyzedWorkbook, visibility?: readonly Visibility[]): SheetState[] {
   // As fórmulas livres ficam para o fim, porque podem usar os valores de qualquer aba.
-  const states = sheets.map((sheet) => {
-    const state = compileBlocks(sheet);
+  const states = sheets.map((sheet, index) => {
+    const state = compileBlocks(sheet, visibility?.[index]);
     for (const cell of sheet.cells) compileFreeCell(cell, state, () => state.reader);
     return state;
   });
+  for (const cell of formulas) if (usesSubtotal(cell)) states[cell.sheet]!.subtotals.add(formatAddress(cell));
   const daily = new DailyCells(formulas);
   for (const cell of formulas) {
     const state = states[cell.sheet]!;
     compileFreeCell(cell, state, (name) => (name === undefined ? state : states[findSheet(name) ?? -1])?.reader ?? MISSING_SHEET);
     if (daily.check(cell, findSheet)) state.cells.at(-1)!.isDaily = true;
   }
-  // O filtro olha os valores prontos, e um gráfico não mostra o que está escondido.
-  const visibility = sheets.map(({ hiddenRows: chosen, hiddenColumns, filter: source }, index) => {
-    const filter = source && compileFilter(source, states[index]!.cells);
-    return { filter, hiddenColumns, hiddenRows: filter ? new Set([...chosen, ...filter.hiddenRows]) : chosen };
-  });
-  const chartsOf = compileCharts(sheets, states, visibility);
-  return sheets.map(({ name, columnWidths, rowHeights, merges, frozen }, index) => {
-    const { cells, widths } = states[index]!;
-    for (const [col, width] of columnWidths) widths.override(col, width);
-    return { name, cells, columnWidths: widths.resolve(), rowHeights, merges, frozen, ...visibility[index]!, charts: chartsOf[index]! };
-  });
+  return states;
 }
 
-function compileBlocks(sheet: AnalyzedSheet): SheetState {
+function usesSubtotal({ expression }: AnalyzedCell): boolean {
+  let found = false;
+  if (expression) walk(expression, (node) => (found ||= node.kind === "call" && node.name === "SUBTOTAL"));
+  return found;
+}
+
+function compileBlocks(sheet: AnalyzedSheet, visibility: Visibility | undefined): SheetState {
   const cells: CompiledCell[] = [];
   const widths = new ColumnWidths();
   const values = new Map<TableBlock, TableValues>();
@@ -101,12 +154,15 @@ function compileBlocks(sheet: AnalyzedSheet): SheetState {
 
   const known = new CellIndex<CellValue>();
   for (const cell of cells) if (cell.value !== null) known.set(cell, cell.value);
+  const subtotals = new Set<string>();
   const reader: CellReader = {
     at: (row, col) => known.get(row, col) ?? null,
     within: (from, to) => known.within(from, to),
     get lastRow() {
       return known.lastRow;
     },
+    isHidden: (row, chosen) => (chosen ? visibility?.hiddenRows : visibility?.filter?.hiddenRows)?.has(row) ?? false,
+    isSubtotal: (row, col) => subtotals.size > 0 && subtotals.has(formatAddress({ row, col })),
   };
 
   const overlays = new CellIndex<AnalyzedCell>();
@@ -121,7 +177,7 @@ function compileBlocks(sheet: AnalyzedSheet): SheetState {
     covered.add(overlay);
   }
   const wide = new Set(sheet.merges.filter(({ left, right }) => right > left).map(({ top, left }) => formatAddress({ row: top, col: left })));
-  return { cells, widths, values: known, reader, covered, wide };
+  return { cells, widths, values: known, reader, subtotals, covered, wide };
 }
 
 function compileFreeCell(cell: AnalyzedCell, { cells, widths, values, covered, wide }: SheetState, cellsOf: (sheet: string | undefined) => CellReader): void {
@@ -142,10 +198,10 @@ function compileFreeCell(cell: AnalyzedCell, { cells, widths, values, covered, w
   if (typeof value === "number" && !wide.has(formatAddress(cell))) widths.fit(col, contentLength(value, source.format));
 }
 
-function calculateFreeCell({ source, expression, circular }: AnalyzedCell, cellsOf: (sheet: string | undefined) => CellReader): CellValue {
+function calculateFreeCell({ source, expression, circular, ...place }: AnalyzedCell, cellsOf: (sheet: string | undefined) => CellReader): CellValue {
   if (circular) return { error: "#REF!" };
   if (expression === null) return { error: "#NAME?" };
-  if (expression) return evaluate(expression, () => null, cellsOf);
+  if (expression) return evaluate(expression, () => null, cellsOf, place);
   const { value = null, format } = source;
   return toSerial(value, format);
 }
@@ -196,11 +252,12 @@ function compileTable(
       // hasOwn porque uma coluna chamada "constructor" existe em todo objeto.
       toCellValue(column, Object.hasOwn(source, column.key) ? source[column.key]! : null),
     );
-    const addressOf = (key: string) => formatAddress({ row, col: origin.col + indexOf.get(key)! });
+    const colOf = (key: string) => origin.col + indexOf.get(key)!;
+    const addressOf = (key: string) => formatAddress({ row, col: colOf(key) });
 
     // Na ordem de dependência, para cada fórmula encontrar as anteriores prontas.
     for (const [key, expression] of formulas) {
-      rowValues[indexOf.get(key)!] = evaluate(expression, (used) => rowValues[indexOf.get(used)!]!);
+      rowValues[indexOf.get(key)!] = evaluate(expression, (used) => rowValues[indexOf.get(used)!]!, undefined, { row, col: colOf(key), colOf });
     }
 
     table.columns.forEach((column, index) => {

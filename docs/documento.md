@@ -91,6 +91,8 @@ O formato dentro de `TEXT` é o único escrito em português, como em
 | `frozen` | `{ "rows": 1, "cols": 0 }` | Mantém as primeiras linhas e colunas paradas ao rolar |
 | `hidden` | `{ "rows": ["5:8"], "columns": ["C"] }` | Oculta linhas e colunas. Cada lista é opcional |
 | `filter` | [veja abaixo](#filtro) | Liga o filtro em uma área |
+| `conditionalFormats` | [veja abaixo](#formatação-condicional) | Muda a aparência conforme o valor |
+| `validations` | [veja abaixo](#validação) | Limita o que pode ser digitado |
 | `charts` | [veja abaixo](#gráficos) | Gráficos do Excel, que continuam editáveis nele |
 
 Tabelas não podem ter células mescladas. As de uma área mesclada contam no limite de
@@ -108,6 +110,55 @@ vazias. Com `{}`, os botões aparecem e nada é escondido.
 
 As linhas ocultas são calculadas na gravação, então não as repita em `hidden`. Um gráfico
 não mostra os dados de linhas e colunas ocultas, como no Excel.
+
+### Formatação condicional
+
+```json
+"conditionalFormats": [
+  { "range": "B2:B50", "type": "compare", "operator": "greater", "value": "100", "style": { "fill": "#C6EFCE" } },
+  { "range": "A2:D50", "type": "formula", "formula": "$D2=\"Atrasado\"", "style": { "color": "#C00000", "bold": true } },
+  { "range": "C2:C50", "type": "scale", "colors": ["#F8696B", "#FFEB84", "#63BE7B"] }
+]
+```
+
+| `type` | Vale para | Campos |
+|---|---|---|
+| `compare` | valores | `operator`, `value` e, em `between` e `notBetween`, `other` |
+| `text` | textos | `operator` (`contains`, `notContains`, `beginsWith`, `endsWith`), `text` |
+| `top` | os maiores | `count`; `percent` conta em %, `bottom` pega os menores |
+| `average` | acima da média | `below` para os abaixo |
+| `duplicate` | repetidos | `unique` para os que aparecem uma vez |
+| `blank` | vazias | `filled` para as preenchidas |
+| `error` | erros | |
+| `formula` | onde ela dá verdadeiro | `formula` |
+| `scale` | números | `colors`, duas ou três, do menor ao maior |
+| `bar` | números | `color` |
+
+Os operadores são `equal`, `notEqual`, `greater`, `greaterOrEqual`, `less`, `lessOrEqual`,
+`between` e `notBetween`. `value`, `other` e `formula` são fórmulas em inglês, sem o `=`: um texto
+vai entre aspas (`"\"Sul\""`) e uma data é `DATE(2026,12,31)`. Escreva-as para a primeira célula do
+intervalo; nas outras, os endereços sem `$` se deslocam.
+
+A regra de cima vale mais. Com `"stop": true`, as de baixo são ignoradas onde ela valer.
+
+### Validação
+
+```json
+"validations": [
+  { "range": "D2:D50", "type": "list", "values": ["Aberto", "Pago"], "required": true },
+  { "range": "E2:E50", "type": "list", "source": "Listas!$A$2:$A$20" },
+  { "range": "F2:F50", "type": "integer", "operator": "between", "value": "1", "other": "10",
+    "error": { "title": "Quantidade", "text": "De 1 a 10." } }
+]
+```
+
+`type` pode ser `list`, `integer`, `number`, `date`, `time`, `length` (tamanho do texto) ou
+`formula`. `prompt` aparece ao selecionar a célula, e `error`, ao digitar algo inválido. O valor é
+recusado, a não ser com `"level": "warning"` ou `"information"`, que só avisam.
+
+Duas validações não podem valer para a mesma célula. As opções de `values` não podem ter
+vírgula e somam até 255 caracteres; para listas maiores, use `source`. Os valores do próprio
+documento não são conferidos na gravação.
 
 ## Aparência
 

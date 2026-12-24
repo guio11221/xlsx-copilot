@@ -22,7 +22,8 @@ processo à parte da tela (`project/open-worker.ts`), que pode ser cancelado, co
 
 - Referências a outros arquivos, ou a várias abas de uma vez (`Jan:Mar!A1`), viram valores
   fixos.
-- Imagens, validações e formatação condicional não vêm.
+- Imagens não vêm. Da formatação condicional e das validações, vem o que a [decisão
+  018](018-regras.md) descreve.
 - Os gráficos vêm com os dados, as cores e os títulos. A [decisão 012](012-graficos.md) diz o
   que falta.
 - Uma área mesclada é separada se estiver sobre outra ou for grande demais. Conteúdo

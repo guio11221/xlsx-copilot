@@ -2,6 +2,7 @@ import { adjustFormula, parseAddress, parseRange, type Area, type Position } fro
 import { expandWholeLines } from "./whole-lines.ts";
 import { emptySheet } from "./raw.ts";
 import { damaged } from "./read-error.ts";
+import { readExtendedValidations, RuleCollector, type RawCondition, type RawValidation } from "./rules.ts";
 import { decodeText } from "./text.ts";
 import { isTrue, readXml } from "./xml.ts";
 
@@ -34,12 +35,14 @@ export interface RawSheet {
   filter: RawFilter | null;
   merges: Area[];
   frozen: { rows: number; cols: number };
+  conditions: RawCondition[];
+  validations: RawValidation[];
   /** Recursos encontrados que não temos, com a quantidade de cada um. */
   features: Map<string, number>;
 }
 
 /** Marcas que indicam um recurso. As demais são ignoradas. */
-const FEATURES = new Set(["dataValidation", "conditionalFormatting", "hyperlink"]);
+const FEATURES = new Set(["hyperlink"]);
 
 /**
  * Lê o XML de uma aba, sem interpretar valores nem estilos.
@@ -56,6 +59,7 @@ export function readWorksheet(source: string): RawSheet {
   /** Texto da marca aberta, ou `null` quando ela não interessa. */
   let text: string | null = null;
   let isComplete = false;
+  const rules = new RuleCollector();
   /** Primeira célula mostrada na aba. O que vem antes dela não conta nos painéis. */
   let viewStart: Position = { row: 1, col: 1 };
 
@@ -121,6 +125,8 @@ export function readWorksheet(source: string): RawSheet {
         }
         default:
           if (FEATURES.has(name)) count(name);
+          rules.open(name, attributes);
+          if (rules.wants(name)) text = "";
       }
     },
     text(content) {
@@ -132,7 +138,12 @@ export function readWorksheet(source: string): RawSheet {
         sheet.cells.push(cell);
         cell = null;
       }
-      if (!cell || text === null) return;
+      if (!cell) {
+        rules.close(name, text ?? "");
+        text = null;
+        return;
+      }
+      if (text === null) return;
       if (name === "v") cell.value = text;
       // Um texto direto na célula pode vir em pedaços com letras diferentes.
       else if (name === "t") cell.value = (cell.value ?? "") + decodeText(text);
@@ -142,6 +153,10 @@ export function readWorksheet(source: string): RawSheet {
     },
   });
   if (!isComplete) throw damaged();
+  sheet.conditions = rules.conditions;
+  sheet.validations = [...rules.validations, ...readExtendedValidations(source)];
+  // Ícones e regras que usam outra aba ficam em uma extensão. As barras de lá repetem as que já lemos.
+  if (/<x14:cfRule\b(?![^>]*\btype="dataBar")/.test(source)) count("conditionalFormatting");
   return sheet;
 }
 

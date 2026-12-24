@@ -1,4 +1,4 @@
-import { INDEXED_COLORS, type CellStyle } from "@xlsx-copilot/core";
+import { INDEXED_COLORS, type CellStyle, type RuleStyle } from "@xlsx-copilot/core";
 import { readNumberFormat, type ReadFormat } from "./number-format.ts";
 import { child, isTrue, readXml, type Attributes, type XmlNode } from "./xml.ts";
 
@@ -119,6 +119,44 @@ export function readStyles(source: string | null, theme: readonly string[]): Rea
     },
   });
   return styles;
+}
+
+/** Lê as aparências da formatação condicional. Elas não têm letra, tamanho, borda nem formato de número aqui. */
+export function readRuleLooks(source: string | null, theme: readonly string[]): { styles: RuleStyle[]; isSimplified: boolean } {
+  const styles: RuleStyle[] = [];
+  let isSimplified = false;
+  let isInside = false;
+  let part = "";
+  if (!source) return { styles, isSimplified };
+  readXml(source, {
+    open(name, attributes) {
+      if (name === "dxfs") isInside = true;
+      if (!isInside) return;
+      const look = styles.at(-1);
+      if (name === "dxf") styles.push({});
+      else if (name === "font" || name === "fill") part = name;
+      else if (name === "border" || name === "numFmt" || name === "alignment") {
+        part = "";
+        isSimplified = true;
+      } else if (look && part === "font") {
+        const { val } = attributes();
+        const isOn = val === undefined || (val !== "none" && (name === "u" || isTrue(val)));
+        const flag = ({ b: "bold", i: "italic", strike: "strike", u: "underline" } as const)[name];
+        if (flag) look[flag] = isOn;
+        const color = name === "color" ? readColor(attributes(), theme) : undefined;
+        if (color) look.color = color;
+      } else if (look && part === "fill" && (name === "bgColor" || (name === "fgColor" && !look.fill))) {
+        // A cor que vale é a de `bgColor`. Alguns programas gravam só a outra.
+        const color = readColor(attributes(), theme);
+        if (color) look.fill = color;
+      }
+    },
+    close(name) {
+      if (name === "dxfs") isInside = false;
+      if (name === part) part = "";
+    },
+  });
+  return { styles, isSimplified };
 }
 
 function readFont(font: CellStyle, name: string, attributes: Attributes, theme: readonly string[]): void {

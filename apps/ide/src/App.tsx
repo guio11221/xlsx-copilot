@@ -14,12 +14,14 @@ import { FormulaHelp } from "./editing/FormulaHelp.tsx";
 import { cycleReference, describeArea, findReferences, suggestFunctions } from "./editing/references.ts";
 import { useCellEditor, type EditorField } from "./editing/useCellEditor.ts";
 import { indexCells, type SheetCells } from "./grid/cells.ts";
+import { withLooks } from "./grid/looks.ts";
 import { Grid } from "./grid/Grid.tsx";
 import { measureText } from "./grid/measure.ts";
 import { createMetrics, pixelsToPoints, pixelsToWidth } from "./grid/metrics.ts";
 import { clampPosition, fitSelection, isOneCell, isWholeColumns, isWholeRows, jump, selectCell, selectLines, selectRange, step, stepInsideVisible, toShown, type Selection } from "./grid/selection.ts";
 import { DEFAULT_FONT_SIZE, fontFamilyOf, fontSizeOf, verticalAlignOf } from "./grid/text.ts";
 import { wrapLines } from "./grid/wrap.ts";
+import { Icon } from "./icons/Icon.tsx";
 import { Inspector } from "./inspector/Inspector.tsx";
 import { locateProblem, type ProblemLocation } from "./problems/locate.ts";
 import { ProblemPanel } from "./problems/ProblemPanel.tsx";
@@ -28,6 +30,10 @@ import { LoadingDialog } from "./project/LoadingDialog.tsx";
 import { SaveDialog } from "./project/SaveDialog.tsx";
 import { useFileDrop } from "./project/useFileDrop.ts";
 import { useProject, type ImportReport, type Notice } from "./project/useProject.ts";
+import { ConditionDialog } from "./rules/ConditionDialog.tsx";
+import type { ConditionType } from "./rules/drafts.ts";
+import { GoalDialog } from "./rules/GoalDialog.tsx";
+import { ValidationDialog } from "./rules/ValidationDialog.tsx";
 import { createSheetActions, type Copied, type SheetActions } from "./sheet-actions.ts";
 import { ContextMenu } from "./shell/ContextMenu.tsx";
 import { FindBar } from "./shell/FindBar.tsx";
@@ -60,6 +66,8 @@ const FILE_KEYS: Record<string, MenuCommand> = { n: "new", o: "open", s: "save",
 
 type OpenDialog =
   | { kind: "rowHeight" | "columnWidth"; value: number }
+  | { kind: "validation" | "goal" }
+  | { kind: "condition"; start: ConditionType | null }
   | { kind: "sort"; source: NonNullable<ReturnType<SheetActions["sortSource"]>> }
   | { kind: "split"; source: NonNullable<ReturnType<SheetActions["splitSource"]>> };
 
@@ -184,7 +192,7 @@ export function App() {
   const shownSelection = useMemo(() => fitSelection(shownChoice, shownCells), [shownChoice, shownCells]);
   const showsFormulas = view.formulas;
   // Só a grade vê as fórmulas como texto. O resto continua com os resultados.
-  const drawn = useMemo(() => (showsFormulas ? withFormulas(shown) : shown), [showsFormulas, shown]);
+  const drawn = useMemo(() => withLooks(showsFormulas ? withFormulas(shown) : shown), [showsFormulas, shown]);
   const drawnCells = useMemo(() => (drawn === shown ? shownCells : indexCells(drawn)), [drawn, shown, shownCells]);
   const metrics = useMemo(() => createMetrics(drawn, zoom), [drawn, zoom]);
 
@@ -342,6 +350,7 @@ export function App() {
     }
     if (key === "Escape") {
       editor.cancel();
+      setNotice(null);
       focusGrid();
       return true;
     }
@@ -394,6 +403,7 @@ export function App() {
     return true;
   };
   const pointedAt = useRef<Position>(active);
+  const hasList = actions.activeValidation?.type === "list";
 
   /** Teclas com um gráfico selecionado. As outras valem para a planilha. */
   const onChartKey = (event: KeyboardEvent): boolean => {
@@ -405,6 +415,14 @@ export function App() {
     if (event.key === "Enter") return (changeView({ panel: true }), true);
     if (ctrl && event.key.toLowerCase() === "d") return (charts.duplicate(), true);
     return false;
+  };
+
+  /** Abre a lista de opções da célula ativa, embaixo dela. */
+  const openList = () => {
+    if (!editor.commit()) return;
+    // O botão fica no canto da célula, e o campo de digitação tem o tamanho dela.
+    const anchor = cellInput.current!.getBoundingClientRect();
+    setPanel({ kind: "list", anchor });
   };
 
   /** Teclas com a célula só selecionada. */
@@ -426,6 +444,7 @@ export function App() {
       if (shiftKey && isWholeRows(area) && rows !== 0) return (select(selectLines("row", active.row, clampPosition({ row: selection.head.row + rows, col: 1 }).row)), true);
       return go(ctrl ? jump(from, rows, cols, cells) : step(from, rows, cols, cells));
     }
+    if (event.altKey && !ctrl && key === "ArrowDown" && hasList) return (openList(), true);
     const pageRows = Math.max(Math.floor((scroller.current?.clientHeight ?? 600) / metrics.rows.sizeOf(active.row)) - 3, 1);
     switch (key) {
       case "Enter":
@@ -567,7 +586,8 @@ export function App() {
     } else if (kind === "split") {
       const source = actions.splitSource();
       if (source) setDialog({ kind, source });
-    } else if (kind === "rowHeight") setDialog({ kind, value: current.rowHeights.get(active.row) ?? pixelsToPoints(Math.round(metrics.rows.sizeOf(active.row) / zoom)) });
+    } else if (kind === "validation" || kind === "goal") setDialog({ kind });
+    else if (kind === "rowHeight") setDialog({ kind, value: current.rowHeights.get(active.row) ?? pixelsToPoints(Math.round(metrics.rows.sizeOf(active.row) / zoom)) });
     else setDialog({ kind, value: current.columnWidths.get(active.col) ?? pixelsToWidth(Math.round(metrics.cols.sizeOf(active.col) / zoom)) });
   };
   const closeDialog = () => {
@@ -603,6 +623,7 @@ export function App() {
     onAddSheet: addSheet,
     onPanel: (kind, anchor) => editor.commit() && setPanel({ kind, anchor }),
     onDialog: openDialog,
+    onCondition: (start) => editor.commit() && setDialog({ kind: "condition", start }),
     onType: (text) => {
       if (!editor.latest.current) type(text);
     },
@@ -647,7 +668,8 @@ export function App() {
   }, []);
 
   const listed = current.filter ? actions.lastFilteredRow() - current.filter.area.top : 0;
-  const { activeCell, target } = actions;
+  const { activeCell, target, activeValidation } = actions;
+  const hint = activeValidation?.prompt;
   const fontSize = (activeCell ? fontSizeOf(activeCell) : DEFAULT_FONT_SIZE) * (4 / 3) * zoom;
   const fontFamily = fontFamilyOf(activeCell?.style);
   const inputProps = {
@@ -679,6 +701,9 @@ export function App() {
         {dialog?.kind === "sort" && (
           <SortDialog columns={dialog.source.columns} current={dialog.source.current} onSort={(keys) => actions.sortRows(dialog.source.part, keys)} onClose={closeDialog} />
         )}
+        {dialog?.kind === "condition" && <ConditionDialog actions={actions} start={dialog.start} range={actions.selectedRange} onClose={closeDialog} />}
+        {dialog?.kind === "validation" && <ValidationDialog actions={actions} range={actions.selectedRange} onClose={closeDialog} />}
+        {dialog?.kind === "goal" && <GoalDialog actions={actions} formula={activeCell?.formula === undefined ? "" : formatAddress(active)} onClose={closeDialog} />}
         {dialog?.kind === "split" && (
           <SplitDialog
             texts={dialog.source.texts}
@@ -806,6 +831,7 @@ export function App() {
               const free = height - 4 - lines.length * lineHeight;
               const vertical = activeCell ? verticalAlignOf(activeCell) : "bottom";
               return (
+                <>
                 <EditorInput
                   {...inputProps}
                   field="cell"
@@ -845,6 +871,28 @@ export function App() {
                     whiteSpace: wraps ? "pre-wrap" : "pre",
                   }}
                 />
+                {hasList && !editing && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    className="list-button"
+                    aria-label="Escolher da lista"
+                    title="Escolher da lista (Alt+↓)"
+                    style={{ left: Number(style.left) + Number(style.width) + 1, top: Number(style.top) + Number(style.height) - 20 }}
+                    onPointerDown={(event) => event.preventDefault()}
+                    onDoubleClick={(event) => event.stopPropagation()}
+                    onClick={openList}
+                  >
+                    <Icon name="chevronDownSmall" />
+                  </button>
+                )}
+                {hint && (
+                  <div className="cell-hint" role="note" style={{ left: Number(style.left) + 12, top: Number(style.top) + height + 6 }}>
+                    {hint.title && <strong>{hint.title}</strong>}
+                    {hint.text}
+                  </div>
+                )}
+                </>
               );
             }}
           />

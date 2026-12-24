@@ -1,8 +1,8 @@
 import { finite, toBoolean, toNumber } from "./convert.ts";
 import { isError, type CellValue } from "./values.ts";
 
-/** AND e OR: ignoram textos e vazios vindos de células, e falham se não sobrar nada. */
-export function combine(name: "AND" | "OR", items: AggregateItem[]): CellValue {
+/** AND, OR e XOR: ignoram textos e vazios vindos de células, e falham se não sobrar nada. */
+export function combine(name: "AND" | "OR" | "XOR", items: AggregateItem[]): CellValue {
   const tests: boolean[] = [];
   for (const { value, isCell } of items) {
     if (isCell && (value === null || typeof value === "string")) continue;
@@ -11,6 +11,7 @@ export function combine(name: "AND" | "OR", items: AggregateItem[]): CellValue {
     tests.push(test);
   }
   if (tests.length === 0) return { error: "#VALUE!" };
+  if (name === "XOR") return tests.filter(Boolean).length % 2 === 1;
   return name === "AND" ? tests.every(Boolean) : tests.some(Boolean);
 }
 

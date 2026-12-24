@@ -2,7 +2,7 @@ import type { Archive } from "./archive.ts";
 import type { LossList } from "./losses.ts";
 import type { DefinedName, RawWorkbook } from "./raw.ts";
 import { damaged, ReadError } from "./read-error.ts";
-import { readStyles } from "./styles.ts";
+import { readRuleLooks, readStyles } from "./styles.ts";
 import { decodeText, readSharedStrings } from "./text.ts";
 import { readWorksheet } from "./worksheet.ts";
 import { isTrue, readXml } from "./xml.ts";
@@ -52,11 +52,13 @@ export async function readXlsx(archive: Archive, path: string, theme: string[], 
       if (tag === "definedName") isInName = false;
     },
   });
+  const styles = await archive.text("xl/styles.xml");
   return {
     sheets,
     uses1904,
     names: names.map(({ name, formula, index }) => ({ name, formula: decodeText(formula), ...(index !== undefined && { sheet: allNames[Number(index)] ?? "" }) })),
-    styles: readStyles(await archive.text("xl/styles.xml"), theme),
+    styles: readStyles(styles, theme),
+    ruleLooks: { ...readRuleLooks(styles, theme), theme },
     ...readSharedStrings(await archive.text("xl/sharedStrings.xml")),
   };
 }

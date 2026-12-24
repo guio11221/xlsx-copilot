@@ -1,5 +1,6 @@
 import { columnLetter, formatAddress, formatRange, isError, toFileFormula, type Area, type CompiledCell, type CompiledFilter, type CompiledSheet } from "@xlsx-copilot/core";
 import type { SharedStrings } from "./shared-strings.ts";
+import { conditionalFormatsXml, validationsXml } from "./rules.ts";
 import type { StyleTable } from "./styles.ts";
 import { escapeCellText, escapeXml, HEADER, MAIN, RELATIONSHIPS } from "./xml.ts";
 
@@ -44,6 +45,8 @@ export function* worksheetXml(sheet: CompiledSheet, { styles, strings, isFirst, 
   yield "</sheetData>";
   if (sheet.filter) yield filterXml(sheet.filter);
   if (sheet.merges.length > 0) yield `<mergeCells count="${sheet.merges.length}">${sheet.merges.map((area) => `<mergeCell ref="${formatRange(area)}"/>`).join("")}</mergeCells>`;
+  yield* conditionalFormatsXml(sheet.conditionalFormats, styles);
+  yield* validationsXml(sheet.validations);
   yield `<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>`;
   if (drawing) yield `<drawing r:id="${drawing}"/>`;
   yield "</worksheet>";

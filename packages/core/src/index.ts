@@ -3,11 +3,11 @@ import { analyzeWorkbook } from "./analysis/analyze.ts";
 import { layoutSheet } from "./analysis/layout.ts";
 import { resolveSummary, type SummaryTarget } from "./analysis/summary.ts";
 import { parseRange, type Area } from "./excel/address.ts";
-import { compileSheets } from "./compile/compile.ts";
+import { compileSheets, compileWithRules, type SheetRules } from "./compile/compile.ts";
 import type { CompiledSheet, CompiledWorkbook } from "./compile/compiled.ts";
 import { MAX_PROBLEMS, ProblemList } from "./problem-list.ts";
 
-export type { CellRole, ChartData, CompiledCell, CompiledChart, CompiledChartSeries, CompiledFilter, CompiledSheet, CompiledWorkbook } from "./compile/compiled.ts";
+export type { CellRole, ChartData, CompiledCell, CompiledChart, CompiledChartSeries, CompiledFilter, CompiledRule, CompiledSheet, CompiledWorkbook } from "./compile/compiled.ts";
 export { isError, type CellError, type CellValue, type ErrorCode } from "./formula/values.ts";
 export { MAX_PROBLEMS, type ProblemCode } from "./problem-list.ts";
 export { columnLetter, formatAddress, formatLines, formatRange, groupLines, parseAddress, parseLines, parseRange, type Area, type Lines, type Position } from "./excel/address.ts";
@@ -32,10 +32,14 @@ export { FormulaSyntaxError } from "./formula/tokenize.ts";
 export { MAX_CHART_POINTS, MAX_SERIES_POINTS, parseChartRange } from "./analysis/charts.ts";
 export { chartColor, inkOn } from "./compile/chart-colors.ts";
 export { filterKey, MAX_HIDDEN_ROWS } from "./analysis/visibility.ts";
+export { formatRuleRange, MAX_LIST_TEXT, parseRuleRange } from "./analysis/rules.ts";
+export type { SheetRules } from "./compile/compile.ts";
+export type { ListOption, RuleLook } from "./compile/rules.ts";
 export { MAX_MERGED_CELLS } from "./analysis/merges.ts";
 export { checkSheetName } from "./analysis/sheet-names.ts";
 export { checkValue } from "./analysis/values.ts";
 export { dateToSerial, momentToSerial, serialToDate, serialToMoment } from "./excel/dates.ts";
+export { parseDate, parseMoment, parseNumber } from "./excel/typed-text.ts";
 export { renameInFormula } from "./formula/rename.ts";
 export { isColumnKey, parseSpec, workbookJsonSchema } from "@xlsx-copilot/spec";
 export type {
@@ -46,14 +50,18 @@ export type {
   ChartType,
   Column,
   ColumnType,
+  Comparison,
+  ConditionalFormat,
   FreeCell,
   NumericFormat,
   Problem,
   RowValue,
+  RuleStyle,
   SheetSpec,
   SummaryBlock,
   TableBlock,
   TextBlock,
+  Validation,
   WorkbookInput,
   WorkbookSpec,
 } from "@xlsx-copilot/spec";
@@ -150,6 +158,7 @@ export function placeBlocks(sheet: SheetSpec): PreviewBlock[] {
 export interface PreviewSheet extends CompiledSheet {
   /** Onde ficou cada bloco. Os que não puderam ser posicionados não aparecem. */
   blocks: PreviewBlock[];
+  rules: SheetRules;
 }
 
 export interface Preview {
@@ -165,8 +174,9 @@ export interface Preview {
 export function previewWorkbook(spec: WorkbookSpec): Preview {
   const problems = new ProblemList();
   const analyzed = analyzeWorkbook(spec, problems);
-  const sheets = compileSheets(analyzed).map((sheet, sheetIndex) => ({
+  const sheets = compileWithRules(analyzed).map(({ sheet, rules }, sheetIndex) => ({
     ...sheet,
+    rules,
     blocks: spec.sheets[sheetIndex]!.blocks.flatMap((block, index) => {
       const placement = analyzed.sheets[sheetIndex]!.placements.get(block);
       return placement ? [{ index, areas: placement.areas }] : [];

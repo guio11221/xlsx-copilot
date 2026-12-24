@@ -1,4 +1,4 @@
-import { parseAddress, parseRange, type Position, type PreviewSheet, type WorkbookSpec } from "@xlsx-copilot/core";
+import { parseAddress, parseRange, parseRuleRange, type Position, type PreviewSheet, type WorkbookSpec } from "@xlsx-copilot/core";
 
 /** Onde um problema está. `cell` é nulo se o bloco não pôde ser posicionado. */
 export interface ProblemLocation {
@@ -19,6 +19,13 @@ export function locateProblem(path: string, spec: WorkbookSpec, sheets: readonly
   if (merge) {
     const sheet = Number(merge[1]);
     const area = parseRange(spec.sheets[sheet]?.merges?.[Number(merge[2])] ?? "");
+    return { sheet, block: null, cell: area && { row: area.top, col: area.left } };
+  }
+
+  const rule = /^sheets\[(\d+)\]\.(conditionalFormats|validations)\[(\d+)\]/.exec(path);
+  if (rule) {
+    const sheet = Number(rule[1]);
+    const area = parseRuleRange(spec.sheets[sheet]?.[rule[2] as "conditionalFormats" | "validations"]?.[Number(rule[3])]?.range ?? "");
     return { sheet, block: null, cell: area && { row: area.top, col: area.left } };
   }
 

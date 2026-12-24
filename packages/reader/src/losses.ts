@@ -39,8 +39,9 @@ const MESSAGES = {
   mergedContent: (count: number) => `${cells(count)} com conteúdo escondido por uma área mesclada ${count === 1 ? "ficou" : "ficaram"} de fora.`,
   hidden: () => "As abas ocultas agora aparecem.",
   table: () => "As tabelas do Excel viraram células comuns. Para voltar a ter uma tabela, selecione e use Ctrl+T.",
-  dataValidation: () => "As listas e regras de validação não foram trazidas.",
-  conditionalFormatting: () => "A formatação condicional não foi trazida.",
+  dataValidation: () => "Uma ou mais listas e regras de validação não foram trazidas.",
+  conditionalFormatting: () => "Uma ou mais regras de formatação condicional não foram trazidas.",
+  conditionalLook: () => "Uma ou mais regras de formatação condicional foram simplificadas. Compare com o original antes de usar.",
   autoFilter: () => "Um ou mais filtros não foram trazidos. As linhas que eles escondiam continuam ocultas.",
   hyperlink: () => "Os links ficaram só com o texto.",
   comment: () => "Os comentários não foram trazidos.",
@@ -88,8 +89,6 @@ export function cutText(text: string, cell: LossCell, losses: LossList): string 
 
 /** Nomes que o usuário conhece das funções que mais aparecem e ainda não temos. */
 const PORTUGUESE: Record<string, string> = {
-  CEILING: "TETO", CHOOSE: "ESCOLHER", COLUMN: "COL", COLUMNS: "COLS", FILTER: "FILTRO", FLOOR: "ARREDMULTB", FV: "VF",
-  HYPERLINK: "HIPERLINK", INDIRECT: "INDIRETO", NPER: "NPER", OFFSET: "DESLOC", PV: "VP", RAND: "ALEATÓRIO",
-  RANDBETWEEN: "ALEATÓRIOENTRE", RATE: "TAXA", ROW: "LIN", ROWS: "LINS", SORT: "CLASSIFICAR", STDEV: "DESVPAD", "STDEV.S": "DESVPAD.A",
-  SUBTOTAL: "SUBTOTAL", SWITCH: "PARÂMETRO", UNIQUE: "ÚNICO", VALUE: "VALOR", WEEKNUM: "NÚMSEMANA",
+  AGGREGATE: "AGREGAR", "CEILING.MATH": "TETO.MAT", FILTER: "FILTRO", "FLOOR.MATH": "ARREDMULTB.MAT", HYPERLINK: "HIPERLINK", INDIRECT: "INDIRETO", LET: "LET",
+  NUMBERVALUE: "VALORNUMÉRICO", OFFSET: "DESLOC", SEQUENCE: "SEQUÊNCIA", SORT: "CLASSIFICAR", TIMEVALUE: "VALOR.TEMPO", TRANSPOSE: "TRANSPOR", UNIQUE: "ÚNICO",
 };

@@ -177,6 +177,77 @@ const chart = object({
   firstAtBottom: optional(boolean),
 });
 
+/** O que uma regra muda na célula. Só o que não muda o tamanho dela, como no Excel. */
+const ruleStyle = object({
+  bold: optional(boolean),
+  italic: optional(boolean),
+  underline: optional(boolean),
+  strike: optional(boolean),
+  color: optional(hexColor),
+  fill: optional(hexColor),
+});
+
+const comparison = oneOf("equal", "notEqual", "greater", "greaterOrEqual", "less", "lessOrEqual", "between", "notBetween");
+
+/**
+ * Uma fórmula de regra, em inglês e sem o `=`: `10`, `"Sul"`, `$D$1*2`. Os
+ * endereços sem `$` valem para a primeira célula do intervalo e se deslocam nas outras.
+ */
+const ruleFormula = text();
+
+const ruleBase = {
+  /** Um intervalo, como `B2:B50`, ou uma célula, como `B2`. */
+  range: text(),
+  style: ruleStyle,
+  /** Se a regra valer para uma célula, as de baixo não são aplicadas nela. */
+  stop: optional(boolean),
+};
+
+/** Formatação condicional: a aparência que uma célula ganha conforme o valor dela. */
+const conditionalFormat = variants(
+  object({ ...ruleBase, type: literal("compare"), operator: comparison, value: ruleFormula, other: optional(ruleFormula) }),
+  object({ ...ruleBase, type: literal("text"), operator: oneOf("contains", "notContains", "beginsWith", "endsWith"), text: text({ max: 255 }) }),
+  /** Os maiores valores do intervalo ou, com `bottom`, os menores. */
+  object({ ...ruleBase, type: literal("top"), count: integer(1, 1000), percent: optional(boolean), bottom: optional(boolean) }),
+  object({ ...ruleBase, type: literal("average"), below: optional(boolean) }),
+  /** Os valores que se repetem ou, com `unique`, os que aparecem uma vez só. */
+  object({ ...ruleBase, type: literal("duplicate"), unique: optional(boolean) }),
+  /** As células vazias ou, com `filled`, as preenchidas. */
+  object({ ...ruleBase, type: literal("blank"), filled: optional(boolean) }),
+  object({ ...ruleBase, type: literal("error") }),
+  object({ ...ruleBase, type: literal("formula"), formula: ruleFormula }),
+  /** Do menor valor ao maior. Com três cores, a do meio é a da mediana. */
+  object({ range: ruleBase.range, type: literal("scale"), colors: list(hexColor, { min: 2, max: 3 }) }),
+  /** Uma barra do tamanho do valor, de zero até o maior do intervalo. */
+  object({ range: ruleBase.range, type: literal("bar"), color: hexColor }),
+);
+
+const validationBase = {
+  range: text(),
+  /** Não aceita apagar o conteúdo. */
+  required: optional(boolean),
+  /** Sem ela, um valor inválido é recusado. As outras avisam e aceitam. */
+  level: optional(oneOf("warning", "information")),
+  /** O aviso ao selecionar a célula. */
+  prompt: optional(object({ title: optional(text({ max: 32 })), text: text({ max: 255 }) })),
+  /** A mensagem ao digitar um valor inválido. */
+  error: optional(object({ title: optional(text({ max: 32 })), text: text({ max: 225 }) })),
+};
+const limits = { ...validationBase, operator: comparison, value: ruleFormula, other: optional(ruleFormula) };
+
+/** Validação de dados: o que pode ser digitado em um intervalo. */
+const validation = variants(
+  /** As opções vêm escritas em `values` ou de um intervalo em `source`, nunca dos dois. */
+  object({ ...validationBase, type: literal("list"), values: optional(list(text(), { min: 1, max: 200 })), source: optional(ruleFormula) }),
+  object({ ...limits, type: literal("integer") }),
+  object({ ...limits, type: literal("number") }),
+  object({ ...limits, type: literal("date") }),
+  object({ ...limits, type: literal("time") }),
+  /** A quantidade de caracteres. */
+  object({ ...limits, type: literal("length") }),
+  object({ ...validationBase, type: literal("formula"), formula: ruleFormula }),
+);
+
 const sheet = object({
   name: text(),
   /** O teto existe porque a busca por sobreposição compara os blocos dois a dois. */
@@ -207,6 +278,10 @@ const sheet = object({
   ),
   /** Gráficos, do que fica atrás ao que fica na frente. */
   charts: optional(list(chart, { max: 200 })),
+  /** Quando duas regras mudam a mesma coisa em uma célula, vale a que vem antes. */
+  conditionalFormats: optional(list(conditionalFormat, { max: 2000 })),
+  /** Cada célula pode ter uma validação só. */
+  validations: optional(list(validation, { max: 2000 })),
 });
 
 export const workbookSchema = object({
@@ -233,4 +308,8 @@ export type FreeCell = Output<typeof freeCell>;
 export type Chart = Output<typeof chart>;
 export type ChartSeries = Chart["series"][number];
 export type ChartType = Chart["type"];
+export type ConditionalFormat = Output<typeof conditionalFormat>;
+export type RuleStyle = Output<typeof ruleStyle>;
+export type Validation = Output<typeof validation>;
+export type Comparison = Output<typeof comparison>;
 export type NumericFormat = Output<typeof formulaFormat>;

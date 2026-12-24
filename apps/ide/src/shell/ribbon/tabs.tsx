@@ -94,6 +94,11 @@ export function DataTab({ tools: t }: RibbonProps) {
           <CommandButton tool={t.removeDuplicates} named />
           <CommandButton tool={t.toNumbers} named />
         </Rows>
+        <Rows>
+          <CommandButton tool={t.validation} named />
+          <CommandButton tool={t.nextInvalid} named />
+        </Rows>
+        <CommandButton tool={t.goalSeek} named />
       </Group>
       <Group label="Texto">
         <Columns>
